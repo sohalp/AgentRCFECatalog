@@ -26,7 +26,10 @@
     "geocode": "npm --workspace @rcfe/pipeline run cli -- geocode",
     "query": "npm --workspace @rcfe/pipeline run cli -- query",
     "mcp:stdio": "npm --workspace @rcfe/mcp run stdio",
-    "mcp:http": "npm --workspace @rcfe/mcp run http"
+    "mcp:http": "npm --workspace @rcfe/mcp run http",
+    "web:dev": "npm --workspace @rcfe/web run dev",
+    "web:start": "npm --workspace @rcfe/web run start",
+    "web:eval": "npm --workspace @rcfe/web run eval"
   },
   "devDependencies": {
     "@types/node": "^22.10.2",

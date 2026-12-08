@@ -1,0 +1,85 @@
+import { raw } from "hono/html";
+import type { PropsWithChildren } from "hono/jsx";
+import { buildWebMcpBootstrapScript, type WebMcpToolContract } from "../agent/webmcp.js";
+
+export interface LayoutProps {
+  title: string;
+  description: string;
+  canonicalUrl: string;
+  markdownAlternateUrl?: string;
+  jsonLdBlocks?: ReadonlyArray<Record<string, unknown>>;
+  webMcpContracts?: WebMcpToolContract[];
+}
+
+export function Layout(props: PropsWithChildren<LayoutProps>) {
+  const jsonLdScripts = (props.jsonLdBlocks ?? []).map((block) =>
+    raw(`<script type="application/ld+json">${JSON.stringify(block).replace(/</g, "\\u003c")}</script>`),
+  );
+
+  const webMcpScripts =
+    props.webMcpContracts && props.webMcpContracts.length > 0
+      ? [
+          raw(
+            `<script type="application/webmcp+json">${JSON.stringify(props.webMcpContracts).replace(/</g, "\\u003c")}</script>`,
+          ),
+          raw(`<script>${buildWebMcpBootstrapScript(props.webMcpContracts)}</script>`),
+        ]
+      : [];
+
+  return (
+    <html lang="en">
+      <head>
+        <meta charset="utf-8" />
+        <meta name="viewport" content="width=device-width, initial-scale=1" />
+        <title>{props.title}</title>
+        <meta name="description" content={props.description} />
+        <link rel="canonical" href={props.canonicalUrl} />
+        {props.markdownAlternateUrl ? (
+          <link rel="alternate" type="text/markdown" href={props.markdownAlternateUrl} />
+        ) : null}
+        <link rel="stylesheet" href="/assets/styles.css" />
+        {jsonLdScripts}
+        {webMcpScripts}
+      </head>
+      <body>
+        <a class="skip-link" href="#main-content">
+          Skip to main content
+        </a>
+        <header class="site-header">
+          <div class="container header-inner">
+            <a class="brand" href="/">
+              <span class="brand-title">California RCFE Catalog</span>
+              <span class="brand-sub">Verified CDSS Licensing, Title 22 Compliance &amp; Medi-Cal ALW Records</span>
+            </a>
+            <nav class="site-nav" aria-label="Primary navigation">
+              <a href="/">Search Directory</a>
+              <a href="/county/placer">Placer County</a>
+              <a href="/county/sacramento">Sacramento County</a>
+              <a href="/counties">All 58 Counties</a>
+              <a href="/llms.txt">llms.txt</a>
+              <a href="/openapi.json">OpenAPI 3.1</a>
+            </nav>
+          </div>
+        </header>
+
+        <main id="main-content" class="site-main">
+          <div class="container">{props.children}</div>
+        </main>
+
+        <footer class="site-footer">
+          <div class="container footer-inner">
+            <div>
+              <strong>Data Provenance:</strong> Sourced directly from California Department of Social Services
+              (CDSS CCLD) and Department of Health Care Services (DHCS ALW). Every facility links directly to its
+              official state inspection record.
+            </div>
+            <div>
+              <a href="/llms.txt">llms.txt</a> &middot; <a href="/llms-full.txt">llms-full.txt</a> &middot;{" "}
+              <a href="/openapi.json">OpenAPI 3.1</a> &middot; <a href="/api/v1/stats">Stats JSON</a>
+            </div>
+          </div>
+        </footer>
+      </body>
+    </html>
+  );
+}

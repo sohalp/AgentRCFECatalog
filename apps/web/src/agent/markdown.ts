@@ -1,0 +1,151 @@
+import type { CountyCatalogSummary, DetailedFacilityProfile } from "@rcfe/db";
+
+function facilityTypeLabel(code: string): string {
+  if (code === "RCFE_SMALL_BOARD_AND_CARE") return "Small Board & Care Home (1–6 Beds)";
+  if (code === "RCFE_CONTINUING_CARE_RETIREMENT_COMMUNITY") return "Continuing Care Retirement Community (CCRC)";
+  return "Assisted Living Community (7+ Beds)";
+}
+
+/**
+ * Compact, high-signal Markdown mirror (/facility/{id}.md) engineered for
+ * LLM agents — cuts token overhead by ~75–85% compared to full SSR HTML.
+ */
+export function renderFacilityMarkdown(
+  profile: DetailedFacilityProfile,
+  baseUrl: string,
+): string {
+  const f = profile.facility;
+  const c = f.compliance_summary_reported;
+  const c3 = f.compliance_summary_3yr_complaints;
+
+  const lines: string[] = [
+    `# ${f.name}`,
+    "",
+    `- **CDSS Facility Number:** \`${f.cdss_facility_number}\``,
+    `- **License Status:** ${f.license_status}${f.license_effective_date ? ` (licensed since ${f.license_effective_date})` : ""}${f.closed_date ? ` (closed ${f.closed_date})` : ""}`,
+    `- **Classification:** ${facilityTypeLabel(f.facility_type)} (\`${f.facility_type}\`)`,
+    `- **Licensed Capacity:** ${f.capacity !== null ? `${f.capacity} beds` : "Not specified"}`,
+    `- **Medi-Cal Assisted Living Waiver (ALW):** ${f.accepts_alw_medi_cal ? "Yes" : "No"}`,
+    `- **Paid Referral Eligibility (CA H&S Code § 1569.47 / ALW):** ${f.can_route_paid_leads ? "Eligible" : "Blocked"}`,
+  ];
+
+  if (profile.statusWarning) {
+    lines.push("", `> **${profile.statusWarning}**`);
+  }
+
+  lines.push(
+    "",
+    "## Location & Contact",
+    "",
+    `- **Address:** ${[f.location.address, f.location.city, f.location.state, f.location.zip].filter(Boolean).join(", ") || "Not listed"}`,
+    `- **County:** ${f.location.county ?? "Unknown"}`,
+    `- **Coordinates:** ${f.location.lat !== null && f.location.lng !== null ? `${f.location.lat}, ${f.location.lng}` : "Unavailable"}`,
+    `- **Phone:** ${f.phone ?? "Not listed"}`,
+    `- **Licensee:** ${f.licensee ?? "Not listed"}`,
+    `- **Administrator:** ${f.administrator ?? "Not listed"}`,
+    `- **CDSS Regional Office:** ${f.regional_office ?? "Not listed"}`,
+    "",
+    "## Compliance Summary",
+    "",
+    `_${c.window_note}_`,
+    "",
+    `- **Type A Citations (Immediate Risk):** ${c.type_a_citations}`,
+    `- **Type B Citations (Indirect Risk):** ${c.type_b_citations}`,
+    `- **Substantiated Allegations:** ${c.substantiated_complaints}`,
+    `- **Inconclusive Allegations:** ${c.inconclusive_complaints}`,
+    `- **Unsubstantiated Allegations:** ${c.unsubstantiated_complaints}`,
+    `- **Total Visits:** ${c.total_visits}`,
+    `- **Last Visit Date:** ${c.last_visit_date ?? "None recorded"}`,
+    `- **3-Year Complaint Activity:** ${c3.complaints_logged} logged, ${c3.substantiated_allegations} substantiated, ${c3.type_a_citations} Type A, ${c3.type_b_citations} Type B`,
+  );
+
+  lines.push("", "### Deterministic Title 22 / H&S Code Citation Notes", "");
+  if (c.plain_english_notes.length === 0) {
+    lines.push("No Title 22 or Health & Safety Code citation numbers reported in the current CDSS transparency window.");
+  } else {
+    for (const note of c.plain_english_notes) {
+      lines.push(`- ${note}`);
+    }
+  }
+
+  if (profile.recentInspections.length > 0) {
+    lines.push("", "### Recent Inspection & Visit Dates", "");
+    for (const insp of profile.recentInspections.slice(0, 10)) {
+      lines.push(`- ${insp.visitDate} (${insp.visitCategory})`);
+    }
+  }
+
+  lines.push(
+    "",
+    "## Provenance & Machine Links",
+    "",
+    `- **Official CDSS Record:** ${f.provenance.source_url}`,
+    `- **Dataset Source:** ${f.provenance.dataset_source}`,
+    `- **Last Verified:** ${f.provenance.last_verified_at}`,
+    `- **Canonical JSON API:** ${baseUrl}/api/v1/facilities/${f.cdss_facility_number}`,
+    `- **Human Profile Page:** ${baseUrl}/facility/${f.cdss_facility_number}`,
+    "",
+  );
+
+  return lines.join("\n");
+}
+
+export function renderLlmsTxt(baseUrl: string, summary: CountyCatalogSummary): string {
+  const t = summary.totals;
+  return `# California RCFE Catalog
+
+> Public, deterministic directory and API of all ${t.totalFacilities.toLocaleString("en-US")} California Residential Care Facilities for the Elderly (RCFEs), synced daily from the California Department of Social Services (CDSS CCLD) and Department of Health Care Services (DHCS) Medi-Cal Assisted Living Waiver (ALW) rosters.
+
+## Key Facts
+- Total cataloged facilities: ${t.totalFacilities.toLocaleString("en-US")} (${t.licensed.toLocaleString("en-US")} Licensed, ${t.probation} On Probation, ${t.pending.toLocaleString("en-US")} Pending, ${t.closed.toLocaleString("en-US")} Closed)
+- Licensed small 1–6 bed board-and-care homes: ${t.smallBoardAndCareLicensed.toLocaleString("en-US")}
+- Licensed 7+ bed assisted living communities: ${t.assistedLivingLicensed.toLocaleString("en-US")}
+- Medi-Cal Assisted Living Waiver (ALW) participating RCFEs: ${t.alwLicensed.toLocaleString("en-US")} actively licensed
+- Geocoded PostGIS coverage: ${t.geocoded.toLocaleString("en-US")} facilities
+- Last CDSS sync: ${summary.lastSuccessfulSyncAt ?? "See /api/v1/stats"}
+
+## Agent & Machine Endpoints
+- [OpenAPI 3.1 Specification](${baseUrl}/openapi.json): Complete REST API schema for programmatic search, facility lookup, comparison, and stats.
+- [Search Facilities REST API](${baseUrl}/api/v1/facilities): Multi-constraint JSON search (PostGIS radius around lat/lng, city, or ZIP; capacity; zero Type A citations; Medi-Cal ALW; license status).
+- [Facility Markdown Mirror Pattern](${baseUrl}/facility/312700311.md): Append \`.md\` to any \`/facility/{9-digit-cdss-number}\` URL for a token-efficient plain-Markdown dossier.
+- [Statewide & County Stats API](${baseUrl}/api/v1/stats): Live regulatory and ALW breakdown statewide or by \`?county=Placer\`.
+- [Full Context Guide](${baseUrl}/llms-full.txt): Complete California RCFE regulatory definitions, Title 22 citation guide, and compliance guardrails.
+
+## Launch Focus Counties
+- [Placer County RCFEs](${baseUrl}/county/placer)
+- [Sacramento County RCFEs](${baseUrl}/county/sacramento)
+`;
+}
+
+export function renderLlmsFullTxt(baseUrl: string, summary: CountyCatalogSummary): string {
+  return `${renderLlmsTxt(baseUrl, summary)}
+---
+
+## California RCFE Regulatory Definitions
+
+### Facility Classifications
+- \`RCFE_SMALL_BOARD_AND_CARE\`: Licensed for 1–6 beds (residential neighborhood board-and-care homes).
+- \`RCFE_ASSISTED_LIVING\`: Licensed for 7+ beds (larger assisted living communities).
+- \`RCFE_CONTINUING_CARE_RETIREMENT_COMMUNITY\`: CCRC campuses licensed as RCFEs.
+
+### Citation Severity (Title 22 CCR Div. 6 Ch. 8 & CA H&S Code § 1569)
+- **Type A Citation:** Immediate health, safety, or personal rights risk to residents.
+- **Type B Citation:** Indirect or potential risk if not corrected.
+- **POC Date:** Plan of Correction target/completion date.
+- All \`plain_english_notes\` are deterministic lookups against California Title 22 & Health & Safety Code statutes — never LLM-synthesized.
+
+### Statutory Compliance Guardrails
+1. **CA Health & Safety Code § 1569.47:** Referring any person for compensation to a non-\`Licensed\` RCFE (\`Pending\`, \`Probation\`, \`Closed\`, \`Unlicensed\`) is a misdemeanor. Every non-\`Licensed\` facility is retained for safety verification and carries \`can_route_paid_leads: false\`.
+2. **Federal Anti-Kickback / Medi-Cal ALW:** Zero placement or referral fees may ever be charged for Medi-Cal Assisted Living Waiver placements. Every facility with \`accepts_alw_medi_cal: true\` carries \`can_route_paid_leads: false\`.
+
+## REST API Query Examples
+- Licensed 6-bed homes within 10 miles of Rocklin with zero Type A citations:
+  \`GET ${baseUrl}/api/v1/facilities?city=Rocklin&radius_miles=10&max_capacity=6&zero_type_a=true&limit=10\`
+- Licensed Sacramento County facilities accepting Medi-Cal ALW:
+  \`GET ${baseUrl}/api/v1/facilities?county=Sacramento&alw_only=true&limit=20\`
+- Full profile JSON for CDSS facility 312700311:
+  \`GET ${baseUrl}/api/v1/facilities/312700311\`
+- Token-efficient Markdown dossier for CDSS facility 312700311:
+  \`GET ${baseUrl}/facility/312700311.md\`
+`;
+}

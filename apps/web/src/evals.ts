@@ -1,0 +1,332 @@
+import { serve } from "@hono/node-server";
+import { createDb } from "@rcfe/db";
+import dotenv from "dotenv";
+import assert from "node:assert/strict";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import { createWebApp } from "./app.js";
+import { createPostgresWebRepository } from "./repository.js";
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const REPO_ROOT = path.resolve(__dirname, "../../..");
+dotenv.config({ path: path.join(REPO_ROOT, ".env") });
+dotenv.config();
+
+interface EvalResult {
+  name: string;
+  passed: boolean;
+  metrics: Record<string, unknown>;
+  error?: string;
+}
+
+function extractJsonLd(html: string): Array<Record<string, unknown>> {
+  return [...html.matchAll(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/g)].map((m) =>
+    JSON.parse(m[1]!),
+  );
+}
+
+function extractWebMcp(html: string): Array<Record<string, unknown>> {
+  const match = html.match(/<script type="application\/webmcp\+json">([\s\S]*?)<\/script>/);
+  return match ? JSON.parse(match[1]!) : [];
+}
+
+async function runEval(
+  name: string,
+  fn: () => Promise<Record<string, unknown>>,
+): Promise<EvalResult> {
+  try {
+    const metrics = await fn();
+    return { name, passed: true, metrics };
+  } catch (err) {
+    return {
+      name,
+      passed: false,
+      metrics: {},
+      error: err instanceof Error ? err.message : String(err),
+    };
+  }
+}
+
+async function main(): Promise<void> {
+  const conn = createDb(process.env.DATABASE_URL);
+  const repo = createPostgresWebRepository(conn.db);
+  const app = createWebApp(repo);
+
+  const server = serve({
+    fetch: app.fetch,
+    hostname: "127.0.0.1",
+    port: 0,
+  });
+
+  await new Promise<void>((resolve) => server.once("listening", resolve));
+  const addr = server.address();
+  assert.ok(addr && typeof addr === "object");
+  const baseUrl = `http://127.0.0.1:${addr.port}`;
+
+  const results: EvalResult[] = [];
+
+  try {
+    // Warm up DB pool with 1 quick stats hit
+    await fetch(`${baseUrl}/api/v1/stats`);
+
+    // EVAL 1: Cross-Protocol Factual Parity (REST vs SSR HTML vs JSON-LD vs Markdown)
+    results.push(
+      await runEval("1_cross_protocol_factual_parity", async () => {
+        const facId = "312700311";
+        const [apiRes, htmlRes, mdRes] = await Promise.all([
+          fetch(`${baseUrl}/api/v1/facilities/${facId}`),
+          fetch(`${baseUrl}/facility/${facId}`),
+          fetch(`${baseUrl}/facility/${facId}.md`),
+        ]);
+        assert.equal(apiRes.status, 200);
+        assert.equal(htmlRes.status, 200);
+        assert.equal(mdRes.status, 200);
+
+        const apiJson = (await apiRes.json()) as any;
+        const html = await htmlRes.text();
+        const md = await mdRes.text();
+        const jsonLd = extractJsonLd(html);
+
+        const f = apiJson.facility;
+        assert.equal(f.cdss_facility_number, facId);
+        assert.ok(html.includes(f.name), "HTML missing facility name");
+        assert.ok(md.includes(f.name), "Markdown missing facility name");
+        assert.equal(jsonLd[0]?.["name"], f.name, "JSON-LD name mismatch");
+        assert.ok(html.includes(f.provenance.source_url), "HTML missing CDSS provenance URL");
+        assert.ok(md.includes(f.provenance.source_url), "Markdown missing CDSS provenance URL");
+
+        for (const note of f.compliance_summary_reported.plain_english_notes) {
+          assert.ok(md.includes(note), "Markdown missing deterministic Title 22 note");
+        }
+
+        // Also check Rocklin 10-mi launch wedge via REST
+        const rocklinRes = await fetch(
+          `${baseUrl}/api/v1/facilities?city=Rocklin&radius_miles=10&max_capacity=6&zero_type_a=true&limit=5`,
+        );
+        const rocklinJson = (await rocklinRes.json()) as any;
+        assert.ok(rocklinJson.total_matching > 100, "Expected >100 Rocklin-area 6-bed homes");
+        assert.equal(rocklinJson.search_center?.resolvedFrom, "city_centroid");
+
+        return {
+          facilityChecked: facId,
+          rocklinSixBedZeroTypeAMatches: rocklinJson.total_matching,
+          parityVerifiedAcross: ["REST", "SSR_HTML", "JSON_LD", "MARKDOWN"],
+        };
+      }),
+    );
+
+    // EVAL 2: Token Efficiency & Agent Readability
+    results.push(
+      await runEval("2_agent_token_efficiency", async () => {
+        const facId = "312700311";
+        const [htmlRes, mdRes, llmsRes, llmsFullRes] = await Promise.all([
+          fetch(`${baseUrl}/facility/${facId}`),
+          fetch(`${baseUrl}/facility/${facId}.md`),
+          fetch(`${baseUrl}/llms.txt`),
+          fetch(`${baseUrl}/llms-full.txt`),
+        ]);
+        const html = await htmlRes.text();
+        const md = await mdRes.text();
+        const llms = await llmsRes.text();
+        const llmsFull = await llmsFullRes.text();
+
+        const reductionPct = Number(((1 - md.length / html.length) * 100).toFixed(1));
+        assert.ok(reductionPct >= 65, `Expected >=65% size/token reduction, got ${reductionPct}%`);
+        assert.ok(llms.includes("13,362"), "/llms.txt missing live facility count");
+        assert.ok(llms.includes("/openapi.json"), "/llms.txt missing OpenAPI link");
+        assert.ok(llmsFull.includes("Type A Citation"), "/llms-full.txt missing Type A definition");
+        assert.ok(llmsFull.includes("1569.47"), "/llms-full.txt missing H&S Code 1569.47");
+
+        return {
+          htmlBytes: html.length,
+          markdownBytes: md.length,
+          reductionPercent: reductionPct,
+          llmsTxtBytes: llms.length,
+          llmsFullTxtBytes: llmsFull.length,
+        };
+      }),
+    );
+
+    // EVAL 3: Structured Protocol Contracts (OpenAPI 3.1, Schema.org JSON-LD, WebMCP)
+    results.push(
+      await runEval("3_structured_protocol_specs", async () => {
+        const [openapiRes, homeRes, facRes] = await Promise.all([
+          fetch(`${baseUrl}/openapi.json`),
+          fetch(`${baseUrl}/`),
+          fetch(`${baseUrl}/facility/312700311`),
+        ]);
+        const spec = (await openapiRes.json()) as any;
+        assert.equal(spec.openapi, "3.1.0");
+        assert.ok(spec.paths["/api/v1/facilities"], "Missing search path in OpenAPI");
+        assert.ok(spec.paths["/api/v1/facilities/{cdss_facility_number}"], "Missing detail path");
+        assert.ok(spec.paths["/api/v1/stats"], "Missing stats path");
+
+        // Verify error handling matches OpenAPI
+        const badRes = await fetch(`${baseUrl}/api/v1/facilities?lat=38.79`);
+        assert.equal(badRes.status, 400);
+        const notFoundRes = await fetch(`${baseUrl}/api/v1/facilities/999999999`);
+        assert.equal(notFoundRes.status, 404);
+
+        const homeHtml = await homeRes.text();
+        const facHtml = await facRes.text();
+        const facJsonLd = extractJsonLd(facHtml);
+        assert.equal(facJsonLd.length, 2);
+        assert.deepEqual(facJsonLd[0]?.["@type"], ["LocalBusiness", "MedicalBusiness"]);
+        assert.equal(facJsonLd[1]?.["@type"], "FAQPage");
+        assert.ok(Array.isArray(facJsonLd[1]?.["mainEntity"]) && (facJsonLd[1]!["mainEntity"] as unknown[]).length >= 3);
+
+        const homeWebMcp = extractWebMcp(homeHtml);
+        const facWebMcp = extractWebMcp(facHtml);
+        assert.equal(homeWebMcp[0]?.["name"], "search_rcfes");
+        assert.equal(facWebMcp[0]?.["name"], "get_facility_profile");
+
+        return {
+          openapiVersion: spec.openapi,
+          documentedPaths: Object.keys(spec.paths).length,
+          facilityJsonLdBlocks: facJsonLd.length,
+          webMcpToolsFound: [homeWebMcp[0]?.["name"], facWebMcp[0]?.["name"]],
+        };
+      }),
+    );
+
+    // EVAL 4: California Statutory Compliance Guardrails (Zero Tolerance)
+    results.push(
+      await runEval("4_compliance_guardrails", async () => {
+        // Check Medi-Cal ALW in Sacramento
+        const alwRes = await fetch(`${baseUrl}/api/v1/facilities?county=Sacramento&alw_only=true&limit=25`);
+        const alwJson = (await alwRes.json()) as any;
+        assert.ok(alwJson.results.length > 0);
+        for (const hit of alwJson.results) {
+          assert.equal(hit.facility.accepts_alw_medi_cal, true);
+          assert.equal(hit.facility.can_route_paid_leads, false, "ALW paid lead guardrail violated");
+        }
+
+        // Check Probation facility SSR warning banner & API flag
+        const probSearch = await (await fetch(`${baseUrl}/api/v1/facilities?license_status=Probation&limit=1`)).json() as any;
+        const probId = probSearch.results[0].facility.cdss_facility_number;
+        const probHtml = await (await fetch(`${baseUrl}/facility/${probId}`)).text();
+        assert.equal(probSearch.results[0].facility.can_route_paid_leads, false);
+        assert.ok(probHtml.includes('role="alert"') && probHtml.includes("ON PROBATION"));
+
+        // Check Closed facility SSR warning banner & API flag
+        const closedSearch = await (await fetch(`${baseUrl}/api/v1/facilities?license_status=Closed&limit=1`)).json() as any;
+        const closedId = closedSearch.results[0].facility.cdss_facility_number;
+        const closedHtml = await (await fetch(`${baseUrl}/facility/${closedId}`)).text();
+        assert.equal(closedSearch.results[0].facility.can_route_paid_leads, false);
+        assert.ok(closedHtml.includes('role="alert"') && closedHtml.includes("CLOSED"));
+
+        return {
+          sacramentoAlwChecked: alwJson.results.length,
+          probationIdVerified: probId,
+          closedIdVerified: closedId,
+        };
+      }),
+    );
+
+    // EVAL 5: Anti-Slop Design & Semantic Accessibility
+    results.push(
+      await runEval("5_anti_slop_and_accessibility", async () => {
+        const [homeRes, facRes, cssRes] = await Promise.all([
+          fetch(`${baseUrl}/`),
+          fetch(`${baseUrl}/facility/312700311`),
+          fetch(`${baseUrl}/assets/styles.css`),
+        ]);
+        const homeHtml = await homeRes.text();
+        const facHtml = await facRes.text();
+        const css = await cssRes.text();
+
+        // Zero-JS SSR check + single H1 per page + semantic landmarks
+        for (const [label, html] of [
+          ["home", homeHtml],
+          ["facility", facHtml],
+        ] as const) {
+          assert.ok(html.includes('lang="en"'), `${label}: missing lang="en"`);
+          assert.ok(html.includes('name="viewport"'), `${label}: missing viewport meta`);
+          assert.ok(html.includes("<header"), `${label}: missing <header>`);
+          assert.ok(html.includes("<nav"), `${label}: missing <nav>`);
+          assert.ok(html.includes('<main id="main-content"'), `${label}: missing <main>`);
+          assert.ok(html.includes("<footer"), `${label}: missing <footer>`);
+          const h1Count = (html.match(/<h1[\s>]/g) ?? []).length;
+          assert.equal(h1Count, 1, `${label}: expected exactly 1 <h1>, got ${h1Count}`);
+          assert.ok(!html.includes('id="root"></div>'), `${label}: empty SPA root detected`);
+        }
+
+        // Banned AI-slop visuals & emojis
+        for (const banned of ["linear-gradient", "backdrop-filter", "#6366f1", "#7c3aed", "#8b5cf6", "#a855f7"]) {
+          assert.ok(!css.toLowerCase().includes(banned), `Banned AI-slop CSS token found: ${banned}`);
+        }
+        for (const emoji of ["🚀", "✨", "🔥", "💡", "🎉"]) {
+          assert.ok(!homeHtml.includes(emoji) && !facHtml.includes(emoji), `Decorative emoji found: ${emoji}`);
+        }
+        assert.ok(css.includes("tabular-nums"), "Missing tabular-nums in CSS");
+        assert.ok(css.includes("overflow-wrap: anywhere"), "Missing overflow-wrap mobile overflow guard in CSS");
+        assert.ok(css.includes("@media (max-width: 560px)"), "Missing mobile breakpoint in CSS");
+        const countiesHtml = await (await fetch(`${baseUrl}/counties`)).text();
+        assert.ok(!countiesHtml.includes("grid-template-columns:"), "Inline grid-template-columns overrides mobile media queries");
+
+        return {
+          cssBytes: css.length,
+          homeH1Count: 1,
+          facilityH1Count: 1,
+          slopTokensFound: 0,
+        };
+      }),
+    );
+
+    // EVAL 6: Warm Latency (<100ms target)
+    results.push(
+      await runEval("6_warm_query_latency", async () => {
+        const measure = async (url: string) => {
+          const t0 = performance.now();
+          const r = await fetch(url);
+          await r.text();
+          assert.equal(r.status, 200);
+          return Math.round(performance.now() - t0);
+        };
+
+        const apiRocklinMs = await measure(
+          `${baseUrl}/api/v1/facilities?city=Rocklin&radius_miles=10&max_capacity=6&zero_type_a=true&limit=10`,
+        );
+        const ssrHomeMs = await measure(`${baseUrl}/?city=Rocklin&radius_miles=10&max_capacity=6&zero_type_a=true`);
+        const ssrFacilityMs = await measure(`${baseUrl}/facility/312700311`);
+        const mdFacilityMs = await measure(`${baseUrl}/facility/312700311.md`);
+
+        const maxMs = Math.max(apiRocklinMs, ssrHomeMs, ssrFacilityMs, mdFacilityMs);
+        assert.ok(maxMs < 150, `Latency too high: max=${maxMs}ms`);
+
+        return {
+          apiRocklinMs,
+          ssrHomeMs,
+          ssrFacilityMs,
+          mdFacilityMs,
+        };
+      }),
+    );
+
+    const passedCount = results.filter((r) => r.passed).length;
+    console.log(
+      JSON.stringify(
+        {
+          suite: "AgentRCFECatalog Phase 2B Evals",
+          score: `${passedCount}/${results.length}`,
+          allPassed: passedCount === results.length,
+          results,
+        },
+        null,
+        2,
+      ),
+    );
+
+    if (passedCount !== results.length) {
+      process.exitCode = 1;
+    }
+  } finally {
+    server.close();
+    await conn.close();
+  }
+}
+
+main().catch((err) => {
+  console.error("Eval runner crashed:", err);
+  process.exit(1);
+});

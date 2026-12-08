@@ -1,0 +1,251 @@
+import type { DetailedFacilityProfile } from "@rcfe/db";
+import { countyToSlug } from "../repository.js";
+import { formatFacilityTypeShort, StatusBadge } from "./HomePage.js";
+
+export function FacilityPage(props: { profile: DetailedFacilityProfile }) {
+  const { profile } = props;
+  const f = profile.facility;
+  const c = f.compliance_summary_reported;
+  const c3 = f.compliance_summary_3yr_complaints;
+  const fullAddr = [f.location.address, f.location.city, f.location.state, f.location.zip]
+    .filter(Boolean)
+    .join(", ");
+
+  return (
+    <>
+      <nav class="breadcrumb" aria-label="Breadcrumb">
+        <a href="/">Directory</a>
+        {f.location.county ? (
+          <>
+            {" / "}
+            <a href={`/county/${countyToSlug(f.location.county)}`}>{f.location.county} County</a>
+          </>
+        ) : null}
+        {" / "}
+        <span class="mono">CDSS #{f.cdss_facility_number}</span>
+      </nav>
+
+      {profile.statusWarning ? (
+        <div
+          class={f.license_status === "Pending" ? "alert-banner alert-banner-warn" : "alert-banner"}
+          role="alert"
+        >
+          {profile.statusWarning}
+        </div>
+      ) : null}
+
+      <div class="panel">
+        <div class="facility-card-top">
+          <div>
+            <h1>{f.name}</h1>
+            <p class="facility-address">
+              {fullAddr || "Street address not listed by CDSS"}
+              {f.location.county ? ` · ${f.location.county} County` : ""}
+              {f.phone ? ` · ${f.phone}` : ""}
+            </p>
+            <div class="badges" style="margin-top:0.75rem;">
+              <StatusBadge status={f.license_status} />
+              <span class="badge badge-neutral">{formatFacilityTypeShort(f.facility_type)}</span>
+              {f.capacity !== null ? (
+                <span class="badge badge-neutral tabular">{f.capacity} Licensed Beds</span>
+              ) : null}
+              {f.accepts_alw_medi_cal ? (
+                <span class="badge badge-alw">Medi-Cal ALW Participating</span>
+              ) : null}
+            </div>
+          </div>
+
+          <div class="actions-row">
+            <a
+              class="btn-primary"
+              href={f.provenance.source_url}
+              rel="noopener noreferrer"
+              target="_blank"
+            >
+              Official CDSS Record
+            </a>
+            <a class="btn-secondary" href={`/facility/${f.cdss_facility_number}.md`}>
+              Markdown (.md)
+            </a>
+            <a class="btn-secondary" href={`/api/v1/facilities/${f.cdss_facility_number}`}>
+              JSON API
+            </a>
+          </div>
+        </div>
+
+        <div class="stats-strip tabular" style="margin-top:1.25rem;margin-bottom:0;">
+          <div class="stat-box">
+            <span class="stat-label">Type A Citations</span>
+            <span class={c.type_a_citations > 0 ? "stat-value metric-v-alert" : "stat-value"}>
+              {c.type_a_citations}
+            </span>
+            <span class="stat-note">Immediate safety risk</span>
+          </div>
+          <div class="stat-box">
+            <span class="stat-label">Type B Citations</span>
+            <span class="stat-value">{c.type_b_citations}</span>
+            <span class="stat-note">Indirect regulatory risk</span>
+          </div>
+          <div class="stat-box">
+            <span class="stat-label">Substantiated Complaints</span>
+            <span class="stat-value">{c.substantiated_complaints}</span>
+            <span class="stat-note">{c3.substantiated_allegations} in trailing 3 yrs</span>
+          </div>
+          <div class="stat-box">
+            <span class="stat-label">Last CDSS Visit</span>
+            <span class="stat-value">{c.last_visit_date ?? "None"}</span>
+            <span class="stat-note">{c.total_visits} total visits reported</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="dossier-grid">
+        <div>
+          <section class="panel" aria-labelledby="citations-heading">
+            <h2 id="citations-heading">Deterministic Title 22 &amp; H&amp;S Code Citation Notes</h2>
+            <p style="margin-top:0;font-size:0.875rem;color:var(--ink-secondary);">
+              {c.window_note}. Notes are mapped deterministically from official CDSS regulation section codes —
+              never AI-generated. Verify full LIC 809 inspection narratives on the{" "}
+              <a href={f.provenance.source_url} rel="noopener noreferrer" target="_blank">
+                official CDSS facility page
+              </a>
+              .
+            </p>
+            {c.plain_english_notes.length === 0 ? (
+              <p style="margin-bottom:0;">
+                No Title 22 or Health &amp; Safety Code citation numbers are reported for this facility in the
+                current CDSS transparency window.
+              </p>
+            ) : (
+              <ul class="citation-list">
+                {c.plain_english_notes.map((note) => (
+                  <li>{note}</li>
+                ))}
+              </ul>
+            )}
+          </section>
+
+          <section class="panel" aria-labelledby="inspections-heading">
+            <h2 id="inspections-heading">Recent CDSS Inspection &amp; Visit History</h2>
+            {profile.recentInspections.length === 0 ? (
+              <p style="margin-bottom:0;color:var(--ink-secondary);">
+                No visit dates recorded in the current CDSS transparency dataset.
+              </p>
+            ) : (
+              <div class="data-table-wrap">
+                <table class="data-table tabular">
+                  <thead>
+                    <tr>
+                      <th>Visit Date</th>
+                      <th>CDSS Category</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {profile.recentInspections.map((insp) => (
+                      <tr>
+                        <td class="mono">{insp.visitDate}</td>
+                        <td>
+                          {insp.visitCategory === "inspection"
+                            ? "Evaluation / Inspection Visit"
+                            : insp.visitCategory === "other"
+                              ? "Other Licensing Visit"
+                              : "Complaint / Additional Visit"}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </section>
+
+          <section class="panel" aria-labelledby="complaints-heading">
+            <h2 id="complaints-heading">Complaint Investigation Log</h2>
+            {profile.recentComplaints.length === 0 ? (
+              <p style="margin-bottom:0;color:var(--ink-secondary);">
+                No individual complaint records reported in the current CDSS transparency window.
+              </p>
+            ) : (
+              <div class="data-table-wrap">
+                <table class="data-table tabular">
+                  <thead>
+                    <tr>
+                      <th>Date</th>
+                      <th>Substantiated</th>
+                      <th>Inconclusive</th>
+                      <th>Unsubstantiated</th>
+                      <th>Type A</th>
+                      <th>Type B</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {profile.recentComplaints.map((cmp) => (
+                      <tr>
+                        <td class="mono">{cmp.complaintDate ?? "Undated"}</td>
+                        <td>{cmp.substantiatedCount}</td>
+                        <td>{cmp.inconclusiveCount}</td>
+                        <td>{cmp.unsubstantiatedCount}</td>
+                        <td class={cmp.typeACount > 0 ? "metric-v-alert" : ""}>{cmp.typeACount}</td>
+                        <td>{cmp.typeBCount}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </section>
+        </div>
+
+        <aside aria-label="Licensing details and provenance">
+          <section class="panel">
+            <h2>Licensing &amp; Provenance</h2>
+            <dl class="kv-list">
+              <dt>CDSS License #</dt>
+              <dd class="mono">{f.cdss_facility_number}</dd>
+              <dt>License Status</dt>
+              <dd>{f.license_status}</dd>
+              <dt>First Licensed</dt>
+              <dd class="mono">{f.license_effective_date ?? "Not listed"}</dd>
+              {f.closed_date ? (
+                <>
+                  <dt>Closed Date</dt>
+                  <dd class="mono">{f.closed_date}</dd>
+                </>
+              ) : null}
+              <dt>Licensed Capacity</dt>
+              <dd class="tabular">{f.capacity !== null ? `${f.capacity} beds` : "Unspecified"}</dd>
+              <dt>Licensee</dt>
+              <dd>{f.licensee ?? "Not listed"}</dd>
+              <dt>Administrator</dt>
+              <dd>{f.administrator ?? "Not listed"}</dd>
+              <dt>Regional Office</dt>
+              <dd class="mono">{f.regional_office ?? "Not listed"}</dd>
+              <dt>Medi-Cal ALW</dt>
+              <dd>{f.accepts_alw_medi_cal ? "Yes (DHCS Roster Matched)" : "No"}</dd>
+              <dt>Coordinates</dt>
+              <dd class="mono">
+                {f.location.lat !== null && f.location.lng !== null
+                  ? `${f.location.lat.toFixed(5)}, ${f.location.lng.toFixed(5)}`
+                  : "Pending"}
+              </dd>
+              <dt>Last Verified</dt>
+              <dd class="mono">{f.provenance.last_verified_at.slice(0, 10)}</dd>
+            </dl>
+          </section>
+
+          <section class="claim-card" aria-labelledby="claim-heading">
+            <h3 id="claim-heading">Are you the licensee or administrator?</h3>
+            <p style="font-size:0.9rem;color:var(--ink-secondary);margin-top:0.25rem;">
+              California CDSS records show licensing and compliance history, never live bed openings, room rates,
+              or specialty care capabilities (e.g. dementia care, hospice waiver, awake night staff).
+            </p>
+            <p style="font-size:0.875rem;color:var(--ink-primary);margin-bottom:0;">
+              <strong>Phase 3 Operator Portal (Coming Soon):</strong> Verified administrators will be able to
+              claim this profile for free and publish live open-bed counts directly to families and AI assistants.
+            </p>
+          </section>
+        </aside>
+      </div>
+    </>
+  );
+}

@@ -1,0 +1,30 @@
+{
+  "name": "@rcfe/web",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js",
+      "default": "./src/index.ts"
+    }
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "dev": "tsx src/server.ts",
+    "start": "node dist/server.js",
+    "eval": "tsx src/evals.ts"
+  },
+  "dependencies": {
+    "@hono/node-server": "^1.13.7",
+    "@rcfe/db": "*",
+    "@rcfe/shared": "*",
+    "dotenv": "^16.4.7",
+    "hono": "^4.6.16",
+    "zod": "^3.24.1"
+  }
+}

@@ -6,9 +6,9 @@
 
 ---
 
-## 1. Current Status — Phase 1 & Phase 2A (`apps/mcp`) Complete & Verified
+## 1. Current Status — Phase 1 & Phase 2 (`apps/mcp` + `apps/web`) Complete & Verified
 
-Phase 1 (Automated California RCFE Data & Compliance Engine) and **Phase 2A (`apps/mcp`)** are fully built, tested, Git-tracked, documented in the **OKF (Open Knowledge Format)** bundle (`docs/index.md`), geocoded statewide, and scheduled daily via macOS `launchd` at **\$0**.
+Phase 1 (Automated California RCFE Data & Compliance Engine) and **all of Phase 2** (`apps/mcp` + `apps/web` + automated evals) are fully built, tested, Git-tracked, documented in the **OKF (Open Knowledge Format)** bundle (`docs/index.md`), geocoded statewide, and scheduled daily via macOS `launchd` at **\$0**.
 
 ### Live Data Currently Loaded in Local PostGIS
 - **Database:** `agent-rcfe-postgis` (`postgis/postgis:16-3.4-alpine` via `docker-compose.yml`), `DATABASE_URL` in `.env` (`postgres://rcfe:rcfe_local_dev@localhost:5432/rcfe_catalog`)
@@ -32,9 +32,13 @@ Phase 1 (Automated California RCFE Data & Compliance Engine) and **Phase 2A (`ap
   - 4 read-only MCP tools (`search_rcfes`, `get_facility_profile`, `compare_rcfes`, `get_california_rcfe_stats`) + 2 resources (`rcfe://guides/california-regulations`, `rcfe://facility/{cdss_facility_number}`)
   - Supports both `stdio` (`npm run mcp:stdio` or `node apps/mcp/dist/stdio.js`) and Streamable HTTP (`npm run mcp:http` on `http://127.0.0.1:3100/mcp`)
   - Verified live across all 5 Golden Scenarios on both transports (`3ms–12ms` warm queries; Rocklin 10-mi `<=6`-bed 0-Type-A returned `284` homes; Sacramento ALW returned `77` homes all with `can_route_paid_leads: false`)
+- **Phase 2B — Web Directory, REST API & Agent Mirrors (`apps/web`):**
+  - Calm civic-healthcare Hono SSR server (`npm run web:dev` / `npm run web:start` on `http://127.0.0.1:3000`) with zero-JS SSR pages (`/`, `/facility/{id}`, `/counties`, `/county/{slug}`), Schema.org JSON-LD (`LocalBusiness` + `FAQPage`), `/facility/{id}.md` Markdown mirrors (**82.8% smaller** than HTML), `/llms.txt`, `/llms-full.txt`, OpenAPI 3.1 (`/openapi.json`), `/api/v1/*`, and declarative WebMCP contracts
+  - Automated 6-dimension eval suite (`npm run web:eval`): **`6/6` passed** (`2ms` `.md`, `3ms` SSR dossier, `26ms` SSR search, `63ms` PostGIS radius API, `0` AI-slop tokens)
 - **Verification:**
-  - `npm run build`, `npm run typecheck`, and `npm test` (14/14 Vitest tests) passing
+  - `npm run build`, `npm run typecheck`, and `npm test` (**19/19** Vitest tests) passing
   - Live MCP verifier (`npm --workspace @rcfe/mcp run verify:live`) passing over both HTTP and stdio
+  - Live Web eval suite (`npm run web:eval`) passing **6/6**
   - Full initial live sync verified (`47.2s`), idempotent re-run verified (`1.1s`, zero spurious diffs)
 
 ---
@@ -93,14 +97,12 @@ npm run build && npm run typecheck && npm test
 
 ## 5. Where to Pick Up Next (Recommended Order)
 
-### Next Major Milestone: Phase 2B — `apps/web` (SSR Directory, JSON-LD, Markdown Mirrors, `/llms.txt`, OpenAPI 3.1, WebMCP)
-Build on top of the battle-tested `@rcfe/db` and `@rcfe/shared` queries already verified in `apps/mcp`:
-1. Canonical SSR facility pages with embedded Schema.org JSON-LD (`MedicalBusiness` / `LocalBusiness` + `FAQPage`) and zero client-JS dependency.
-2. Clean Markdown mirrors (`/facility/{id}.md`), `/llms.txt`, and `/llms-full.txt`.
-3. OpenAPI 3.1 REST endpoints (`/api/v1/facilities`, `/api/v1/facilities/{id}`, `/api/v1/stats`, `/openapi.json`).
-4. Lightweight WebMCP declarative tool contracts.
-5. **Analytics (Deferred for Later):** Wire **PostHog** (free tier, 1M events/month) into `apps/mcp` and `apps/web` to track AI client platforms (`clientInfo`/`User-Agent`), top searched counties/cities, and most-queried facilities for Phase 3 operator outreach.
+### Immediate Quick Wins
+1. **Visual walkthrough on your Mac:** Run `npm run web:dev` and open `http://127.0.0.1:3000` (and `/facility/312700311`, `/facility/198603445`, `/counties`) to inspect the UI firsthand (Chrome DevTools remote debugging was unavailable while away from the Mac).
+2. **Push to GitHub:** `git remote add origin https://github.com/psohal/AgentRCFECatalog.git && git push -u origin main`.
+3. **Optional PostHog Analytics (Free Tier):** Wire PostHog event capture into `apps/mcp` and `apps/web` to track AI client platforms (`clientInfo`/`User-Agent`), top searched counties/cities, and most-queried facilities for Phase 3 outreach.
 
-### After Phase 2: Phase 3 — Proprietary Inventory, Owner Claiming & Review Enrichment
-- Decide on review enrichment strategy/vendor (keeping \$0/ToS constraints in mind) and add review tables.
-- Add Drizzle migrations for `proprietary_inventory` (live open beds, monthly base rates, care capabilities) and `facility_claims` (owner verification + magic-link update portal).
+### Next Major Milestone: Phase 3 — Proprietary Inventory, Owner Claiming & Review Enrichment
+- Decide review enrichment strategy/vendor (keeping \$0/ToS constraints in mind) and add normalized review tables.
+- Add Drizzle migrations for `proprietary_inventory` (live open beds, monthly base rates, clinical care capabilities) and `facility_claims` (administrator verification + magic-link update portal).
+- Launch hyper-local operator seeding across top 100 licensed homes in **Sacramento & Placer Counties**.

@@ -8,6 +8,7 @@ Full product strategy, California RCFE regulatory compliance rules, canonical sc
 
 ## Architecture (Phase 1)
 
+- **`apps/web`**: Calm civic-healthcare Hono SSR directory (`npm run web:dev`, `http://127.0.0.1:3000`) serving SSR facility dossiers, Schema.org JSON-LD, `/facility/{id}.md` Markdown mirrors (`82.8%` smaller than HTML), `/llms.txt`, OpenAPI 3.1 (`/openapi.json`), `/api/v1/*`, WebMCP tool contracts, and automated 6-part evals (`npm run web:eval`).
 - **`apps/mcp`**: Model Context Protocol server (`@modelcontextprotocol/sdk`) exposing 4 read-only tools (`search_rcfes`, `get_facility_profile`, `compare_rcfes`, `get_california_rcfe_stats`) and 2 resources over both `stdio` (`npm run mcp:stdio`) and Streamable HTTP (`npm run mcp:http`).
 - **`packages/shared`**: Canonical facility Zod schemas, normalization utilities, California H&S Code § 1569.47 lead-eligibility checks, and a deterministic Title 22 / H&S Code § 1569 regulation lookup engine.
 - **`packages/db`**: Drizzle ORM + PostgreSQL/PostGIS schema (`facilities`, `inspections`, `citations`, `complaints`, `dhcs_alw_rosters`, `sync_runs`, `facility_change_events`), spatial GIST index, SQL migration runner, and geospatial radius query helpers.

@@ -1,0 +1,248 @@
+import { buildStatusWarning } from "@rcfe/db";
+import { serializeCanonicalFacility, type CanonicalFacility } from "@rcfe/shared";
+import { describe, expect, it } from "vitest";
+import { createWebApp } from "../app.js";
+import type { WebRepository } from "../repository.js";
+
+function makeFacility(opts: {
+  id: string;
+  name: string;
+  status?: "Licensed" | "Probation" | "Closed";
+  alw?: boolean;
+  capacity?: number;
+}): CanonicalFacility {
+  return serializeCanonicalFacility(
+    {
+      cdssFacilityNumber: opts.id,
+      name: opts.name,
+      licenseStatus: opts.status ?? "Licensed",
+      licenseFirstDate: "2018-05-15",
+      closedDate: opts.status === "Closed" ? "2025-11-01" : null,
+      facilityType: (opts.capacity ?? 6) <= 6 ? "RCFE_SMALL_BOARD_AND_CARE" : "RCFE_ASSISTED_LIVING",
+      capacity: opts.capacity ?? 6,
+      acceptsAlwMediCal: opts.alw ?? false,
+      licensee: `${opts.name} LLC`,
+      administrator: "Jane Doe",
+      phone: "(916) 555-0100",
+      regionalOffice: "59",
+      address: "2705 LUPINE CT",
+      city: "ROCKLIN",
+      county: "PLACER",
+      state: "CA",
+      zip: "95677",
+      lat: 38.7945,
+      lng: -121.2224,
+      lastVisitDate: "2026-04-22",
+      totalVisits: 5,
+      inspectTypeA: 0,
+      inspectTypeB: 1,
+      otherTypeA: 0,
+      otherTypeB: 0,
+      complaintTypeA: 0,
+      complaintTypeB: 0,
+      substantiatedAllegations: 1,
+      inconclusiveAllegations: 0,
+      unsubstantiatedAllegations: 0,
+      lastVerifiedAt: "2026-12-07T04:26:16.261Z",
+    },
+    [{ rawCode: "87224(a)", pocDate: "2025-07-04" }],
+    [{ complaintDate: "2025-06-01", substantiatedCount: 1, typeACount: 0, typeBCount: 1 }],
+  );
+}
+
+function createFakeWebRepo(): WebRepository {
+  const f1 = makeFacility({ id: "312700311", name: "ABOUTLIFE CARE FACILITY" });
+  const f2 = makeFacility({ id: "347000111", name: "SUNRISE ALW HOME", alw: true });
+  const f3 = makeFacility({ id: "198603445", name: "PROBATION CARE HOME", status: "Probation" });
+  const all = [f1, f2, f3];
+  const byId = new Map(all.map((f) => [f.cdss_facility_number, f]));
+
+  return {
+    async searchFacilitiesPage(filter) {
+      const filtered = all.filter((f) => {
+        if (filter.licenseStatus && filter.licenseStatus !== "ALL" && f.license_status !== filter.licenseStatus) {
+          return false;
+        }
+        if (filter.alwOnly && !f.accepts_alw_medi_cal) return false;
+        return true;
+      });
+      return {
+        totalMatching: filtered.length,
+        limit: filter.limit ?? 20,
+        offset: filter.offset ?? 0,
+        searchCenter: filter.radiusMiles
+          ? { lat: 38.7907, lng: -121.2358, resolvedFrom: "city_centroid", label: "Rocklin, CA" }
+          : null,
+        hits: filtered.map((facility, i) => ({
+          distanceMiles: filter.radiusMiles ? Number((0.7 + i * 0.5).toFixed(2)) : null,
+          facility,
+        })),
+      };
+    },
+    async getCanonicalFacilityByNumber(id) {
+      return byId.get(id) ?? null;
+    },
+    async getDetailedFacilityProfile(id) {
+      const facility = byId.get(id);
+      if (!facility) return null;
+      return {
+        facility,
+        statusWarning: buildStatusWarning(facility.license_status),
+        recentInspections: [{ visitDate: "2026-04-22", visitCategory: "inspection" }],
+        recentComplaints: [
+          {
+            complaintDate: "2025-06-01",
+            substantiatedCount: 1,
+            inconclusiveCount: 0,
+            unsubstantiatedCount: 0,
+            unfoundedCount: 0,
+            typeACount: 0,
+            typeBCount: 1,
+          },
+        ],
+      };
+    },
+    async compareFacilities(ids) {
+      return {
+        requestedIds: [...ids],
+        missingIds: ids.filter((id) => !byId.has(id)),
+        facilities: ids.map((id) => byId.get(id)).filter((f): f is CanonicalFacility => Boolean(f)),
+      };
+    },
+    async getCountyCatalogSummary(county) {
+      return {
+        scopeCounty: county ? county.toUpperCase() : null,
+        totals: {
+          totalFacilities: 13362,
+          licensed: 8632,
+          probation: 24,
+          pending: 934,
+          closed: 3772,
+          smallBoardAndCareLicensed: 6500,
+          assistedLivingLicensed: 2000,
+          ccrcLicensed: 132,
+          alwParticipants: 1090,
+          alwLicensed: 1050,
+          geocoded: 13034,
+        },
+        lastSuccessfulSyncAt: "2026-12-07T04:29:39.004Z",
+      };
+    },
+    async listTopCounties() {
+      return [
+        { county: "PLACER", slug: "placer", total: 375, licensed: 240, alwLicensed: 0 },
+        { county: "SACRAMENTO", slug: "sacramento", total: 1121, licensed: 700, alwLicensed: 77 },
+      ];
+    },
+  };
+}
+
+function extractJsonLd(html: string): Array<Record<string, unknown>> {
+  const matches = [...html.matchAll(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/g)];
+  return matches.map((m) => JSON.parse(m[1]!));
+}
+
+describe("@rcfe/web SSR, Agent Mirrors, OpenAPI 3.1 & Anti-Slop Contracts", () => {
+  const app = createWebApp(createFakeWebRepo(), { baseUrl: "http://localhost:3000" });
+
+  it("renders zero-JS SSR homepage with valid Website JSON-LD, WebMCP contract, and accessible labels", async () => {
+    const res = await app.request("http://localhost:3000/");
+    expect(res.status).toBe(200);
+    const html = await res.text();
+
+    expect(html).toContain('lang="en"');
+    expect(html).toContain('class="skip-link"');
+    expect(html).toContain("ABOUTLIFE CARE FACILITY");
+    expect(html).toContain("312700311");
+    expect(html).toContain('type="application/webmcp+json"');
+
+    // Every search control has a matching <label for="...">
+    for (const id of ["city", "zip", "radius_miles", "county", "q", "max_capacity", "license_status", "sort_by", "zero_type_a", "alw_only"]) {
+      expect(html).toContain(`for="${id}"`);
+      expect(html).toContain(`id="${id}"`);
+    }
+
+    const jsonLd = extractJsonLd(html);
+    expect(jsonLd).toHaveLength(1);
+    expect(jsonLd[0]!["@type"]).toBe("WebSite");
+  });
+
+  it("renders facility SSR dossier, valid LocalBusiness+FAQPage JSON-LD, and compact Markdown mirror", async () => {
+    const [htmlRes, mdRes] = await Promise.all([
+      app.request("http://localhost:3000/facility/312700311"),
+      app.request("http://localhost:3000/facility/312700311.md"),
+    ]);
+
+    expect(htmlRes.status).toBe(200);
+    expect(mdRes.status).toBe(200);
+    expect(mdRes.headers.get("content-type")).toContain("text/markdown");
+
+    const html = await htmlRes.text();
+    const md = await mdRes.text();
+
+    // JSON-LD has both LocalBusiness/MedicalBusiness and FAQPage
+    const jsonLd = extractJsonLd(html);
+    expect(jsonLd).toHaveLength(2);
+    expect(jsonLd[0]!["@type"]).toEqual(["LocalBusiness", "MedicalBusiness"]);
+    expect(jsonLd[1]!["@type"]).toBe("FAQPage");
+
+    // Markdown mirror cuts byte size significantly vs HTML while preserving all core facts
+    expect(md).toContain("ABOUTLIFE CARE FACILITY");
+    expect(md).toContain("312700311");
+    expect(md).toContain("Title 22 CCR § 87224(a)");
+    expect(md).toContain("https://www.ccld.dss.ca.gov/carefacilitysearch/FacDetail/312700311");
+    const savingsRatio = 1 - md.length / html.length;
+    expect(savingsRatio).toBeGreaterThan(0.6);
+  });
+
+  it("displays prominent regulatory warning for Probation facilities and never 404s", async () => {
+    const res = await app.request("http://localhost:3000/facility/198603445");
+    expect(res.status).toBe(200);
+    const html = await res.text();
+    expect(html).toContain('role="alert"');
+    expect(html).toContain("ON PROBATION");
+  });
+
+  it("serves /llms.txt, /llms-full.txt, valid OpenAPI 3.1, and REST v1 endpoints with 400/404 handling", async () => {
+    const llms = await app.request("http://localhost:3000/llms.txt");
+    expect(llms.status).toBe(200);
+    expect(await llms.text()).toContain("/openapi.json");
+
+    const llmsFull = await app.request("http://localhost:3000/llms-full.txt");
+    expect(llmsFull.status).toBe(200);
+    expect(await llmsFull.text()).toContain("1569.47");
+
+    const openapiRes = await app.request("http://localhost:3000/openapi.json");
+    expect(openapiRes.status).toBe(200);
+    const spec = (await openapiRes.json()) as { openapi: string; paths: Record<string, unknown> };
+    expect(spec.openapi).toBe("3.1.0");
+    expect(Object.keys(spec.paths)).toEqual([
+      "/api/v1/facilities",
+      "/api/v1/facilities/{cdss_facility_number}",
+      "/api/v1/stats",
+    ]);
+
+    const badSearch = await app.request("http://localhost:3000/api/v1/facilities?lat=38.79");
+    expect(badSearch.status).toBe(400);
+
+    const missingFac = await app.request("http://localhost:3000/api/v1/facilities/999999999");
+    expect(missingFac.status).toBe(404);
+  });
+
+  it("enforces anti-slop CSS/HTML standards (no purple AI gradients or decorative emojis)", async () => {
+    const [cssRes, htmlRes] = await Promise.all([
+      app.request("http://localhost:3000/assets/styles.css"),
+      app.request("http://localhost:3000/"),
+    ]);
+    const css = await cssRes.text();
+    const html = await htmlRes.text();
+
+    expect(css).toContain("tabular-nums");
+    for (const banned of ["linear-gradient", "#6366f1", "#7c3aed", "#8b5cf6", "#a855f7"]) {
+      expect(css.toLowerCase()).not.toContain(banned);
+    }
+    for (const emoji of ["🚀", "✨", "🔥", "💡"]) {
+      expect(html).not.toContain(emoji);
+    }
+  });
+});
