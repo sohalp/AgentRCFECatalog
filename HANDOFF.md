@@ -6,9 +6,9 @@
 
 ---
 
-## 1. Current Status — Phase 1 Complete, Statewide Geocoded, Documented & Scheduled
+## 1. Current Status — Phase 1 & Phase 2A (`apps/mcp`) Complete & Verified
 
-Phase 1 (Automated California RCFE Data & Compliance Engine) is fully built, tested, Git-tracked, documented in the **OKF (Open Knowledge Format)** bundle (`docs/index.md`), geocoded statewide, and scheduled daily via macOS `launchd` at **\$0**.
+Phase 1 (Automated California RCFE Data & Compliance Engine) and **Phase 2A (`apps/mcp`)** are fully built, tested, Git-tracked, documented in the **OKF (Open Knowledge Format)** bundle (`docs/index.md`), geocoded statewide, and scheduled daily via macOS `launchd` at **\$0**.
 
 ### Live Data Currently Loaded in Local PostGIS
 - **Database:** `agent-rcfe-postgis` (`postgis/postgis:16-3.4-alpine` via `docker-compose.yml`), `DATABASE_URL` in `.env` (`postgres://rcfe:rcfe_local_dev@localhost:5432/rcfe_catalog`)
@@ -28,10 +28,14 @@ Phase 1 (Automated California RCFE Data & Compliance Engine) is fully built, tes
   - Free daily macOS `launchd` job installed and loaded (`~/Library/LaunchAgents/com.agentrcfecatalog.daily-sync.plist`, runs daily at **06:00 local time**)
   - Full **OKF (Open Knowledge Format)** product documentation bundle created at `docs/index.md` (`16` cross-linked Markdown files with YAML frontmatter, provenance, and trust metadata)
   - Git repository initialized on `main` with clean initial commit
+- **Phase 2A — MCP Server (`apps/mcp`):**
+  - 4 read-only MCP tools (`search_rcfes`, `get_facility_profile`, `compare_rcfes`, `get_california_rcfe_stats`) + 2 resources (`rcfe://guides/california-regulations`, `rcfe://facility/{cdss_facility_number}`)
+  - Supports both `stdio` (`npm run mcp:stdio` or `node apps/mcp/dist/stdio.js`) and Streamable HTTP (`npm run mcp:http` on `http://127.0.0.1:3100/mcp`)
+  - Verified live across all 5 Golden Scenarios on both transports (`3ms–12ms` warm queries; Rocklin 10-mi `<=6`-bed 0-Type-A returned `284` homes; Sacramento ALW returned `77` homes all with `can_route_paid_leads: false`)
 - **Verification:**
-  - `npm run build`, `npm run typecheck`, and `npm test` (11/11 Vitest tests) passing
+  - `npm run build`, `npm run typecheck`, and `npm test` (14/14 Vitest tests) passing
+  - Live MCP verifier (`npm --workspace @rcfe/mcp run verify:live`) passing over both HTTP and stdio
   - Full initial live sync verified (`47.2s`), idempotent re-run verified (`1.1s`, zero spurious diffs)
-  - PostGIS radius query around Rocklin, CA verified returning canonical agent-ready JSON
 
 ---
 
@@ -89,20 +93,12 @@ npm run build && npm run typecheck && npm test
 
 ## 5. Where to Pick Up Next (Recommended Order)
 
-### Next Major Milestone: Phase 2 — Multi-Protocol Agent Accessibility Stack
-Build on top of `@rcfe/db` and `@rcfe/shared` by adding workspace apps (keeping everything \$0 local-first):
-1. **`apps/mcp` — Remote/Local MCP Server (Streamable HTTP + stdio):**
-   - Expose read-only tools backed directly by `@rcfe/db` `searchFacilities` & `getCanonicalFacilityByNumber`:
-     - `search_rcfes` (geo radius, county/city, capacity, zero Type A, ALW filter)
-     - `get_facility_profile` (full canonical JSON + Title 22 compliance notes + provenance)
-     - `compare_rcfes` (side-by-side comparison of 2–5 facilities)
-   - Can be tested immediately for free in Claude Desktop / local MCP clients.
-2. **`apps/web` — SSR Directory + Agent Readability Layer (Next.js or Astro):**
-   - Canonical SSR facility pages with embedded Schema.org JSON-LD (`MedicalBusiness` / `LocalBusiness` + `FAQPage`)
-   - Clean Markdown mirrors (`/facility/{id}.md`)
-   - `/llms.txt` and `/llms-full.txt`
-   - OpenAPI 3.1 REST endpoints (`/api/v1/facilities`, `/api/v1/facilities/{id}`, `/openapi.json`)
-   - WebMCP declarative tool contracts
+### Next Major Milestone: Phase 2B — `apps/web` (SSR Directory, JSON-LD, Markdown Mirrors, `/llms.txt`, OpenAPI 3.1, WebMCP)
+Build on top of the battle-tested `@rcfe/db` and `@rcfe/shared` queries already verified in `apps/mcp`:
+1. Canonical SSR facility pages with embedded Schema.org JSON-LD (`MedicalBusiness` / `LocalBusiness` + `FAQPage`) and zero client-JS dependency.
+2. Clean Markdown mirrors (`/facility/{id}.md`), `/llms.txt`, and `/llms-full.txt`.
+3. OpenAPI 3.1 REST endpoints (`/api/v1/facilities`, `/api/v1/facilities/{id}`, `/api/v1/stats`, `/openapi.json`).
+4. Lightweight WebMCP declarative tool contracts.
 
 ### After Phase 2: Phase 3 — Proprietary Inventory, Owner Claiming & Review Enrichment
 - Decide on review enrichment strategy/vendor (keeping \$0/ToS constraints in mind) and add review tables.

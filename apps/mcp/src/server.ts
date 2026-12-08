@@ -1,0 +1,395 @@
+import { McpServer, ResourceTemplate } from "@modelcontextprotocol/sdk/server/mcp.js";
+import {
+  FacilityTypeSchema,
+  LicenseStatusSchema,
+  normalizeFacilityNumber,
+} from "@rcfe/shared";
+import { z } from "zod";
+import { CALIFORNIA_RCFE_REGULATIONS_GUIDE } from "./guide.js";
+import type { RcfeRepository } from "./repository.js";
+
+export const MCP_SERVER_NAME = "california-rcfe-catalog";
+export const MCP_SERVER_VERSION = "0.1.0";
+
+const SearchRcfesInputSchema = {
+  query: z
+    .string()
+    .trim()
+    .min(1)
+    .max(120)
+    .optional()
+    .describe("Optional substring match against facility name, licensee, or street address."),
+  county: z
+    .string()
+    .trim()
+    .min(2)
+    .max(64)
+    .optional()
+    .describe("California county name (e.g. 'Placer', 'Sacramento', 'Orange')."),
+  city: z
+    .string()
+    .trim()
+    .min(2)
+    .max(100)
+    .optional()
+    .describe(
+      "California city name (e.g. 'Rocklin'). When combined with radius_miles, searches within that radius around the city center; otherwise filters strictly to that city.",
+    ),
+  zip: z
+    .string()
+    .trim()
+    .regex(/^\d{5}(-\d{4})?$/)
+    .optional()
+    .describe(
+      "5-digit California ZIP code (e.g. '95765'). When combined with radius_miles, searches within that radius around the ZIP center; otherwise filters strictly to that ZIP.",
+    ),
+  lat: z.number().min(32).max(43).optional().describe("Latitude in California (requires lng & radius_miles)."),
+  lng: z.number().min(-125).max(-114).optional().describe("Longitude in California (requires lat & radius_miles)."),
+  radius_miles: z
+    .number()
+    .positive()
+    .max(100)
+    .optional()
+    .describe("Search radius in miles (use with lat+lng, zip, or city)."),
+  facility_type: FacilityTypeSchema.optional().describe(
+    "Filter by classification: RCFE_SMALL_BOARD_AND_CARE (1-6 beds), RCFE_ASSISTED_LIVING (7+ beds), or RCFE_CONTINUING_CARE_RETIREMENT_COMMUNITY.",
+  ),
+  license_status: z
+    .union([LicenseStatusSchema, z.literal("ALL")])
+    .default("Licensed")
+    .describe("CDSS license status filter. Defaults to 'Licensed'. Use 'ALL' to include Closed/Pending/Probation."),
+  min_capacity: z.number().int().nonnegative().optional().describe("Minimum licensed bed capacity."),
+  max_capacity: z.number().int().positive().optional().describe("Maximum licensed bed capacity (e.g. 6 for board-and-care)."),
+  alw_only: z
+    .boolean()
+    .optional()
+    .describe("If true, return only facilities accepting California Medi-Cal Assisted Living Waiver (ALW)."),
+  zero_type_a: z
+    .boolean()
+    .optional()
+    .describe("If true, return only facilities with 0 reported Type A (immediate risk) citations."),
+  max_type_b: z
+    .number()
+    .int()
+    .nonnegative()
+    .optional()
+    .describe("Maximum reported Type B (indirect risk) citations."),
+  sort_by: z
+    .enum(["distance", "cleanest_compliance", "capacity_asc", "capacity_desc", "name"])
+    .optional()
+    .describe("Sort order. Defaults to 'distance' when radius_miles is used, otherwise 'name'."),
+  limit: z.number().int().min(1).max(50).default(10).describe("Maximum results to return (1-50, default 10)."),
+  offset: z.number().int().min(0).default(0).describe("Pagination offset (default 0)."),
+};
+
+const GetFacilityProfileInputSchema = {
+  cdss_facility_number: z
+    .string()
+    .trim()
+    .min(7)
+    .max(12)
+    .describe("9-digit California CDSS Facility Number (e.g. '312700311')."),
+};
+
+const CompareRcfesInputSchema = {
+  cdss_facility_numbers: z
+    .array(z.string().trim().min(7).max(12))
+    .min(2)
+    .max(5)
+    .describe("Array of 2 to 5 California 9-digit CDSS Facility Numbers to compare side-by-side."),
+};
+
+const GetStatsInputSchema = {
+  county: z
+    .string()
+    .trim()
+    .min(2)
+    .max(64)
+    .optional()
+    .describe("Optional California county name (e.g. 'Placer'). Omit for statewide California totals."),
+};
+
+export function createRcfeMcpServer(repo: RcfeRepository): McpServer {
+  const server = new McpServer({
+    name: MCP_SERVER_NAME,
+    version: MCP_SERVER_VERSION,
+  });
+
+  // Tool 1: Multi-constraint California RCFE search
+  server.tool(
+    "search_rcfes",
+    "Search California Residential Care Facilities for the Elderly (RCFEs) using live CDSS licensing, Title 22 citations, DHCS Medi-Cal ALW status, and PostGIS geospatial radius filters. Always cite the returned provenance.source_url for verification.",
+    SearchRcfesInputSchema,
+    {
+      readOnlyHint: true,
+      idempotentHint: true,
+      openWorldHint: false,
+    },
+    async (args) => {
+      if ((args.lat !== undefined) !== (args.lng !== undefined)) {
+        return {
+          isError: true,
+          content: [
+            {
+              type: "text" as const,
+              text: "Invalid coordinates: both 'lat' and 'lng' must be provided together.",
+            },
+          ],
+        };
+      }
+      if (args.lat !== undefined && args.radius_miles === undefined) {
+        return {
+          isError: true,
+          content: [
+            {
+              type: "text" as const,
+              text: "Invalid geospatial query: 'radius_miles' is required when searching by 'lat' and 'lng'.",
+            },
+          ],
+        };
+      }
+
+      const page = await repo.searchFacilitiesPage({
+        query: args.query,
+        county: args.county,
+        city: args.city,
+        zip: args.zip,
+        lat: args.lat,
+        lng: args.lng,
+        radiusMiles: args.radius_miles,
+        facilityType: args.facility_type,
+        licenseStatus: args.license_status,
+        minCapacity: args.min_capacity,
+        maxCapacity: args.max_capacity,
+        alwOnly: args.alw_only,
+        zeroTypeA: args.zero_type_a,
+        maxTypeB: args.max_type_b,
+        sortBy: args.sort_by,
+        limit: args.limit,
+        offset: args.offset,
+      });
+
+      const payload = {
+        total_matching: page.totalMatching,
+        returned: page.hits.length,
+        limit: page.limit,
+        offset: page.offset,
+        search_center: page.searchCenter,
+        results: page.hits.map((h) => ({
+          distance_miles: h.distanceMiles,
+          facility: h.facility,
+        })),
+      };
+
+      return {
+        content: [
+          {
+            type: "text" as const,
+            text: JSON.stringify(payload, null, 2),
+          },
+        ],
+      };
+    },
+  );
+
+  // Tool 2: Full single-facility profile + inspection/complaint history
+  server.tool(
+    "get_facility_profile",
+    "Retrieve the complete California CDSS profile, deterministic Title 22 plain-English citation notes, dated inspection visits, complaint breakdown, Medi-Cal ALW status, and regulatory warnings for a specific 9-digit CDSS Facility Number (works for Licensed, Probation, Pending, and Closed facilities).",
+    GetFacilityProfileInputSchema,
+    {
+      readOnlyHint: true,
+      idempotentHint: true,
+      openWorldHint: false,
+    },
+    async ({ cdss_facility_number }) => {
+      const normalizedId = normalizeFacilityNumber(cdss_facility_number);
+      const profile = await repo.getDetailedFacilityProfile(normalizedId);
+
+      if (!profile) {
+        return {
+          isError: true,
+          content: [
+            {
+              type: "text" as const,
+              text: JSON.stringify(
+                {
+                  error: "FACILITY_NOT_FOUND",
+                  cdss_facility_number: normalizedId,
+                  message: `No California RCFE found with CDSS Facility Number ${normalizedId}.`,
+                },
+                null,
+                2,
+              ),
+            },
+          ],
+        };
+      }
+
+      const payload = {
+        status_warning: profile.statusWarning,
+        facility: profile.facility,
+        recent_inspections: profile.recentInspections,
+        recent_complaints: profile.recentComplaints,
+      };
+
+      return {
+        content: [
+          {
+            type: "text" as const,
+            text: JSON.stringify(payload, null, 2),
+          },
+        ],
+      };
+    },
+  );
+
+  // Tool 3: Deterministic side-by-side comparison of 2-5 facilities
+  server.tool(
+    "compare_rcfes",
+    "Compare 2 to 5 California RCFEs side by side on license status, bed capacity, Medi-Cal ALW eligibility, Type A/B citations, substantiated complaints, last inspection date, and Title 22 plain-English notes.",
+    CompareRcfesInputSchema,
+    {
+      readOnlyHint: true,
+      idempotentHint: true,
+      openWorldHint: false,
+    },
+    async ({ cdss_facility_numbers }) => {
+      const comparison = await repo.compareFacilities(cdss_facility_numbers);
+
+      const summaryRows = comparison.facilities.map((f) => ({
+        cdss_facility_number: f.cdss_facility_number,
+        name: f.name,
+        city: f.location.city,
+        county: f.location.county,
+        license_status: f.license_status,
+        facility_type: f.facility_type,
+        capacity: f.capacity,
+        accepts_alw_medi_cal: f.accepts_alw_medi_cal,
+        can_route_paid_leads: f.can_route_paid_leads,
+        type_a_citations: f.compliance_summary_reported.type_a_citations,
+        type_b_citations: f.compliance_summary_reported.type_b_citations,
+        substantiated_complaints: f.compliance_summary_reported.substantiated_complaints,
+        last_visit_date: f.compliance_summary_reported.last_visit_date,
+        source_url: f.provenance.source_url,
+      }));
+
+      const payload = {
+        requested_ids: comparison.requestedIds,
+        missing_ids: comparison.missingIds,
+        comparison_matrix: summaryRows,
+        full_profiles: comparison.facilities,
+      };
+
+      return {
+        content: [
+          {
+            type: "text" as const,
+            text: JSON.stringify(payload, null, 2),
+          },
+        ],
+      };
+    },
+  );
+
+  // Tool 4: Statewide or county-level RCFE catalog stats & freshness
+  server.tool(
+    "get_california_rcfe_stats",
+    "Return live California RCFE catalog totals (statewide or filtered to a specific county), including Licensed vs. Probation/Pending/Closed counts, 6-bed small board-and-care vs. assisted living breakdown, Medi-Cal ALW count, and last CDSS sync timestamp.",
+    GetStatsInputSchema,
+    {
+      readOnlyHint: true,
+      idempotentHint: true,
+      openWorldHint: false,
+    },
+    async ({ county }) => {
+      const summary = await repo.getCountyCatalogSummary(county);
+      const payload = {
+        scope: summary.scopeCounty ? `${summary.scopeCounty} COUNTY, CA` : "STATEWIDE CALIFORNIA",
+        last_cdss_sync_at: summary.lastSuccessfulSyncAt,
+        totals: {
+          total_facilities: summary.totals.totalFacilities,
+          licensed: summary.totals.licensed,
+          probation: summary.totals.probation,
+          pending: summary.totals.pending,
+          closed: summary.totals.closed,
+          licensed_small_board_and_care_6_or_fewer_beds: summary.totals.smallBoardAndCareLicensed,
+          licensed_assisted_living_7_plus_beds: summary.totals.assistedLivingLicensed,
+          licensed_ccrc: summary.totals.ccrcLicensed,
+          alw_participants_all_statuses: summary.totals.alwParticipants,
+          alw_participants_licensed: summary.totals.alwLicensed,
+          geocoded_facilities: summary.totals.geocoded,
+        },
+      };
+
+      return {
+        content: [
+          {
+            type: "text" as const,
+            text: JSON.stringify(payload, null, 2),
+          },
+        ],
+      };
+    },
+  );
+
+  // Resource 1: California RCFE regulatory guide
+  server.resource(
+    "california-rcfe-regulations",
+    "rcfe://guides/california-regulations",
+    {
+      description:
+        "Authoritative reference explaining California RCFE facility types, license statuses, Type A vs. Type B citations, Medi-Cal ALW, and H&S Code § 1569.47 compliance rules.",
+      mimeType: "text/markdown",
+    },
+    async (uri) => ({
+      contents: [
+        {
+          uri: uri.href,
+          mimeType: "text/markdown",
+          text: CALIFORNIA_RCFE_REGULATIONS_GUIDE,
+        },
+      ],
+    }),
+  );
+
+  // Resource 2: Dynamic canonical JSON profile by 9-digit CDSS Facility Number
+  server.resource(
+    "facility-profile",
+    new ResourceTemplate("rcfe://facility/{cdss_facility_number}", { list: undefined }),
+    {
+      description: "Canonical California RCFE JSON record for a specific 9-digit CDSS Facility Number.",
+      mimeType: "application/json",
+    },
+    async (uri, variables) => {
+      const rawId = String(variables["cdss_facility_number"] ?? "");
+      const normalizedId = normalizeFacilityNumber(rawId);
+      const facility = await repo.getCanonicalFacilityByNumber(normalizedId);
+      if (!facility) {
+        return {
+          contents: [
+            {
+              uri: uri.href,
+              mimeType: "application/json",
+              text: JSON.stringify({
+                error: "FACILITY_NOT_FOUND",
+                cdss_facility_number: normalizedId,
+              }),
+            },
+          ],
+        };
+      }
+      return {
+        contents: [
+          {
+            uri: uri.href,
+            mimeType: "application/json",
+            text: JSON.stringify(facility, null, 2),
+          },
+        ],
+      };
+    },
+  );
+
+  return server;
+}

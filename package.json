@@ -4,7 +4,8 @@
   "private": true,
   "type": "module",
   "workspaces": [
-    "packages/*"
+    "packages/*",
+    "apps/*"
   ],
   "engines": {
     "node": ">=22.0.0"
@@ -23,7 +24,9 @@
     "sync:cdss": "npm --workspace @rcfe/pipeline run cli -- sync-cdss",
     "sync:dhcs": "npm --workspace @rcfe/pipeline run cli -- sync-dhcs",
     "geocode": "npm --workspace @rcfe/pipeline run cli -- geocode",
-    "query": "npm --workspace @rcfe/pipeline run cli -- query"
+    "query": "npm --workspace @rcfe/pipeline run cli -- query",
+    "mcp:stdio": "npm --workspace @rcfe/mcp run stdio",
+    "mcp:http": "npm --workspace @rcfe/mcp run http"
   },
   "devDependencies": {
     "@types/node": "^22.10.2",

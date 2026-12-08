@@ -7,6 +7,7 @@ Progressive-disclosure index for canonical JSON contracts, PostgreSQL/PostGIS sc
 - [Canonical Facility Schema](./canonical-facility-schema.md) (`reference`) — Agent-ready JSON representation, compliance rollups, and provenance guarantees.
 - [Database Schema (Phase 1)](./database-schema.md) (`reference`) — All 7 PostgreSQL + PostGIS tables, spatial GIST index, and migration strategy.
 - [Ingestion Pipeline & Upstream Quirks](./ingestion-pipeline.md) (`reference`) — CDSS Transparency API, DHCS ALW matcher, free US Census Batch Geocoder, and verified real-world CSV edge cases.
+- [California RCFE MCP Server](./mcp-server.md) (`reference`) — Phase 2A Model Context Protocol server (`apps/mcp`) with 4 read-only tools, 2 resources, and stdio + Streamable HTTP transports.
 
 ## Related Sections
 
