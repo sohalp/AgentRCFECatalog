@@ -8,8 +8,11 @@ import {
   type NormalizedLicenseStatus,
 } from "@rcfe/shared";
 import { and, asc, desc, eq, inArray, lte, or, sql, type SQL } from "drizzle-orm";
-import type { DbClient } from "./client.js";
+import type { PgDatabase, PgQueryResultHKT } from "drizzle-orm/pg-core";
+import type * as schema from "./schema.js";
 import { citations, complaints, facilities, inspections, syncRuns } from "./schema.js";
+
+export type QueryDbClient = PgDatabase<PgQueryResultHKT, typeof schema>;
 
 const METERS_PER_MILE = 1609.344;
 
@@ -107,7 +110,7 @@ export interface CountyCatalogSummary {
  * when a caller asks for a radius around a ZIP code or city name without supplying raw coordinates.
  */
 export async function resolveLocationCenter(
-  db: DbClient,
+  db: QueryDbClient,
   params: { zip?: string; city?: string; county?: string },
 ): Promise<ResolvedSearchCenter | null> {
   const normZip = normalizeZip(params.zip);
@@ -165,7 +168,7 @@ export async function resolveLocationCenter(
 }
 
 async function hydrateCanonicalFacilities(
-  db: DbClient,
+  db: QueryDbClient,
   rows: Array<{ row: typeof facilities.$inferSelect; distanceMiles: number | null }>,
 ): Promise<FacilitySearchHit[]> {
   if (rows.length === 0) return [];
@@ -251,7 +254,7 @@ export function buildStatusWarning(status: NormalizedLicenseStatus): string | nu
 }
 
 export async function getCanonicalFacilityByNumber(
-  db: DbClient,
+  db: QueryDbClient,
   cdssFacilityNumber: string,
 ): Promise<CanonicalFacility | null> {
   const normalizedId = normalizeFacilityNumber(cdssFacilityNumber);
@@ -268,7 +271,7 @@ export async function getCanonicalFacilityByNumber(
 }
 
 export async function getDetailedFacilityProfile(
-  db: DbClient,
+  db: QueryDbClient,
   cdssFacilityNumber: string,
 ): Promise<DetailedFacilityProfile | null> {
   const normalizedId = normalizeFacilityNumber(cdssFacilityNumber);
@@ -310,7 +313,7 @@ export async function getDetailedFacilityProfile(
 }
 
 export async function compareFacilities(
-  db: DbClient,
+  db: QueryDbClient,
   rawFacilityNumbers: ReadonlyArray<string>,
 ): Promise<FacilityComparisonResult> {
   const requestedIds = Array.from(
@@ -349,7 +352,7 @@ export async function compareFacilities(
 }
 
 export async function searchFacilitiesPage(
-  db: DbClient,
+  db: QueryDbClient,
   filter: FacilitySearchFilter,
 ): Promise<FacilitySearchPage> {
   const conditions: SQL[] = [];
@@ -495,7 +498,7 @@ export async function searchFacilitiesPage(
 }
 
 export async function searchFacilities(
-  db: DbClient,
+  db: QueryDbClient,
   filter: FacilitySearchFilter,
 ): Promise<FacilitySearchHit[]> {
   const page = await searchFacilitiesPage(db, filter);
@@ -503,7 +506,7 @@ export async function searchFacilities(
 }
 
 export async function getCountyCatalogSummary(
-  db: DbClient,
+  db: QueryDbClient,
   county?: string,
 ): Promise<CountyCatalogSummary> {
   const normCounty = normalizeCounty(county);
@@ -552,7 +555,7 @@ export async function getCountyCatalogSummary(
   };
 }
 
-export async function getCatalogStats(db: DbClient) {
+export async function getCatalogStats(db: QueryDbClient) {
   const [totals] = await db
     .select({
       totalFacilities: sql<number>`COUNT(*)::int`,
@@ -572,4 +575,26 @@ export async function getCatalogStats(db: DbClient) {
     .limit(10);
 
   return { totals, recentRuns };
+}
+
+export async function listFacilitySitemapPage(
+  db: QueryDbClient,
+  pageIndex: number,
+  pageSize = 2000,
+): Promise<Array<{ cdssFacilityNumber: string; updatedAt: Date }>> {
+  const offset = Math.max(pageIndex, 0) * pageSize;
+  return db
+    .select({
+      cdssFacilityNumber: facilities.cdssFacilityNumber,
+      updatedAt: facilities.updatedAt,
+    })
+    .from(facilities)
+    .orderBy(asc(facilities.cdssFacilityNumber))
+    .limit(pageSize)
+    .offset(offset);
+}
+
+export async function countAllFacilities(db: QueryDbClient): Promise<number> {
+  const [row] = await db.select({ total: sql<number>`COUNT(*)::int` }).from(facilities);
+  return row?.total ?? 0;
 }

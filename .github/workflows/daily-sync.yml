@@ -9,7 +9,7 @@ on:
       geocode_counties:
         description: "Counties to geocode (comma-separated or ALL)"
         required: false
-        default: "SACRAMENTO,PLACER"
+        default: "ALL"
       skip_geocode:
         description: "Skip US Census batch geocoding step"
         required: false
@@ -47,7 +47,7 @@ jobs:
           DATABASE_URL: ${{ secrets.DATABASE_URL }}
           CDSS_CSV_URL: ${{ vars.CDSS_CSV_URL || 'https://www.ccld.dss.ca.gov/transparencyapi/api/DownloadStateData?id=ResidentialElderCareFacility&GUID=5ad52196-a582-46e6-9674-8d3bd59e8deb' }}
           DHCS_ALW_CSV_URL: ${{ vars.DHCS_ALW_CSV_URL || 'https://gis.dhcs.ca.gov/api/download/v1/items/c9b6f8ecdd194f46be0ea41d46b875c3/csv?layers=0' }}
-          GEOCODE_COUNTIES: ${{ inputs.geocode_counties || vars.GEOCODE_COUNTIES || 'SACRAMENTO,PLACER' }}
+          GEOCODE_COUNTIES: ${{ inputs.geocode_counties || vars.GEOCODE_COUNTIES || 'ALL' }}
           USE_LOCAL_CACHE: "false"
           ALERT_WEBHOOK_URL: ${{ secrets.ALERT_WEBHOOK_URL }}
         run: |

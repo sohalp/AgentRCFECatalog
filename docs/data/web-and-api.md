@@ -37,7 +37,9 @@ trust:
 | `GET /api/v1/facilities` | `application/json` | Multi-constraint REST search (`400` on invalid filters). |
 | `GET /api/v1/facilities/{id}` | `application/json` | Single facility detailed JSON dossier (`404` if missing). |
 | `GET /api/v1/stats` | `application/json` | Statewide or `?county=...` catalog counts and last CDSS sync timestamp. |
-| `GET /health` | `application/json` | Health check. |
+| `POST /mcp` | `text/event-stream` / JSON | Unified stateless Streamable HTTP Remote MCP Server (works on both Cloudflare Workers and Node.js). |
+| `GET /robots.txt` & `/sitemap.xml` | `text/plain` / `application/xml` | AI-crawler-friendly robots policy & 7 paginated facility XML sitemaps (`/sitemaps/facilities/{n}.xml`). |
+| `GET /health` | `application/json` | Health check & analytics status. |
 
 ## Anti-Slop Design System (`apps/web/src/ui/styles.ts`)
 

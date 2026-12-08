@@ -1,0 +1,113 @@
+import type { CountyDirectoryEntry } from "../repository.js";
+
+function escapeXml(value: string): string {
+  return value
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&apos;");
+}
+
+export function renderRobotsTxt(baseUrl: string): string {
+  return `# California RCFE Catalog — Open Public Licensing & Compliance Directory
+# Search engines and AI assistants are explicitly welcome.
+User-agent: *
+Allow: /
+
+User-agent: OAI-SearchBot
+Allow: /
+
+User-agent: ChatGPT-User
+Allow: /
+
+User-agent: ClaudeBot
+Allow: /
+
+User-agent: Claude-SearchBot
+Allow: /
+
+User-agent: PerplexityBot
+Allow: /
+
+Sitemap: ${baseUrl}/sitemap.xml
+`;
+}
+
+export function renderSitemapIndex(baseUrl: string, facilityPageCount: number): string {
+  const entries = [
+    `${baseUrl}/sitemaps/core.xml`,
+    `${baseUrl}/sitemaps/counties.xml`,
+    ...Array.from(
+      { length: Math.max(facilityPageCount, 1) },
+      (_, i) => `${baseUrl}/sitemaps/facilities/${i + 1}.xml`,
+    ),
+  ];
+
+  const body = entries
+    .map((loc) => `  <sitemap><loc>${escapeXml(loc)}</loc></sitemap>`)
+    .join("\n");
+
+  return `<?xml version="1.0" encoding="UTF-8"?>
+<sitemapindex xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+${body}
+</sitemapindex>
+`;
+}
+
+export function renderCoreSitemap(baseUrl: string): string {
+  const urls = [
+    { loc: `${baseUrl}/`, changefreq: "daily", priority: "1.0" },
+    { loc: `${baseUrl}/counties`, changefreq: "weekly", priority: "0.9" },
+    { loc: `${baseUrl}/llms.txt`, changefreq: "daily", priority: "0.8" },
+    { loc: `${baseUrl}/llms-full.txt`, changefreq: "daily", priority: "0.8" },
+    { loc: `${baseUrl}/openapi.json`, changefreq: "weekly", priority: "0.7" },
+  ];
+
+  const body = urls
+    .map(
+      (u) =>
+        `  <url><loc>${escapeXml(u.loc)}</loc><changefreq>${u.changefreq}</changefreq><priority>${u.priority}</priority></url>`,
+    )
+    .join("\n");
+
+  return `<?xml version="1.0" encoding="UTF-8"?>
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+${body}
+</urlset>
+`;
+}
+
+export function renderCountiesSitemap(baseUrl: string, counties: CountyDirectoryEntry[]): string {
+  const body = counties
+    .map(
+      (c) =>
+        `  <url><loc>${escapeXml(`${baseUrl}/county/${c.slug}`)}</loc><changefreq>daily</changefreq><priority>0.8</priority></url>`,
+    )
+    .join("\n");
+
+  return `<?xml version="1.0" encoding="UTF-8"?>
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+${body}
+</urlset>
+`;
+}
+
+export function renderFacilitiesSitemap(
+  baseUrl: string,
+  rows: ReadonlyArray<{ cdssFacilityNumber: string; updatedAt: Date }>,
+): string {
+  const body = rows
+    .map((r) => {
+      const lastmod = r.updatedAt instanceof Date ? r.updatedAt.toISOString().slice(0, 10) : "";
+      const lastmodTag = lastmod ? `<lastmod>${lastmod}</lastmod>` : "";
+      return `  <url><loc>${escapeXml(`${baseUrl}/facility/${r.cdssFacilityNumber}`)}</loc>${lastmodTag}<changefreq>weekly</changefreq><priority>0.6</priority></url>`;
+    })
+    .join("\n");
+
+  return `<?xml version="1.0" encoding="UTF-8"?>
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+${body}
+</urlset>
+`;
+}

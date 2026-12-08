@@ -1,0 +1,26 @@
+{
+  "$schema": "../../node_modules/wrangler/config-schema.json",
+  "name": "california-rcfe-catalog",
+  "main": "src/worker.ts",
+  "compatibility_date": "2026-12-08",
+  "compatibility_flags": ["nodejs_compat"],
+  "placement": {
+    "mode": "smart"
+  },
+  "observability": {
+    "enabled": true,
+    "head_sampling_rate": 1,
+    "traces": {
+      "enabled": true,
+      "head_sampling_rate": 0.2
+    }
+  },
+  "vars": {
+    "POSTHOG_HOST": "https://us.i.posthog.com"
+  }
+  // Set secrets via Wrangler CLI (never commit secrets):
+  //   npx wrangler secret put DATABASE_URL
+  //   npx wrangler secret put POSTHOG_API_KEY
+  // Optional custom domain or canonical override:
+  //   npx wrangler secret put PUBLIC_BASE_URL
+}

@@ -1,14 +1,14 @@
 # Project Handoff — AgentRCFECatalog
 
-**Last updated:** 2026-12-07  
+**Last updated:** 2026-12-08  
 **Workspace:** `/Users/luna/Dev/AgentRCFECatalog`  
-**Budget constraint:** Strictly **\$0** (local-first; free public APIs & free-tier tooling only)
+**Budget constraint:** Strictly **\$0** (local-first & forever-free cloud tiers only)
 
 ---
 
-## 1. Current Status — Phase 1 & Phase 2 (`apps/mcp` + `apps/web`) Complete & Verified
+## 1. Current Status — Ready for \$0 Cloud Go-Live (Phase 1 + Phase 2 + Cloud Prod Prep Complete)
 
-Phase 1 (Automated California RCFE Data & Compliance Engine) and **all of Phase 2** (`apps/mcp` + `apps/web` + automated evals) are fully built, tested, Git-tracked, documented in the **OKF (Open Knowledge Format)** bundle (`docs/index.md`), geocoded statewide, and scheduled daily via macOS `launchd` at **\$0**.
+Phase 1 (Data Engine), Phase 2 (`apps/mcp` + `apps/web`), and **Cloudflare Workers + Neon + PostHog production readiness** are 100% built, tested, and verified. Owner Claim Portal (Phase 3) is intentionally deferred until live public traffic and PostHog analytics prove demand.
 
 ### Live Data Currently Loaded in Local PostGIS
 - **Database:** `agent-rcfe-postgis` (`postgis/postgis:16-3.4-alpine` via `docker-compose.yml`), `DATABASE_URL` in `.env` (`postgres://rcfe:rcfe_local_dev@localhost:5432/rcfe_catalog`)
@@ -35,11 +35,16 @@ Phase 1 (Automated California RCFE Data & Compliance Engine) and **all of Phase 
 - **Phase 2B — Web Directory, REST API & Agent Mirrors (`apps/web`):**
   - Calm civic-healthcare Hono SSR server (`npm run web:dev` / `npm run web:start` on `http://127.0.0.1:3000`) with zero-JS SSR pages (`/`, `/facility/{id}`, `/counties`, `/county/{slug}`), Schema.org JSON-LD (`LocalBusiness` + `FAQPage`), `/facility/{id}.md` Markdown mirrors (**82.8% smaller** than HTML), `/llms.txt`, `/llms-full.txt`, OpenAPI 3.1 (`/openapi.json`), `/api/v1/*`, and declarative WebMCP contracts
   - Automated 6-dimension eval suite (`npm run web:eval`): **`6/6` passed** (`2ms` `.md`, `3ms` SSR dossier, `26ms` SSR search, `63ms` PostGIS radius API, `0` AI-slop tokens)
+- **Cloudflare Workers + Neon + PostHog Production Readiness:**
+  - Unified `POST /mcp` directly inside `apps/web` (`WebStandardStreamableHTTPServerTransport`) so a single edge Worker serves Web SSR, Markdown mirrors, `/llms.txt`, `/openapi.json`, `/api/v1/*`, `/robots.txt`, `/sitemap.xml` (7 paginated facility sitemaps), AND Remote MCP (`/mcp`)
+  - Stateless Neon HTTP Drizzle driver (`@rcfe/db/neon`), Worker entrypoint (`apps/web/src/worker.ts`), and `apps/web/wrangler.jsonc` (`compatibility_date: "2026-12-08"`, `nodejs_compat`, Logs + Traces observability, Smart Placement) — verified via `wrangler deploy --dry-run` (**`301 KiB` gzipped**)
+  - Privacy-safe PostHog analytics (`apps/web/src/analytics/posthog.ts`) attached to `ctx.waitUntil()` with daily-salted SHA-256 `anon_*` distinct IDs and AI agent family classification
+  - Step-by-step launch guide in `docs/operations/go-live-checklist.md`
 - **Verification:**
-  - `npm run build`, `npm run typecheck`, and `npm test` (**19/19** Vitest tests) passing
+  - `npm run build`, `npm run typecheck`, and `npm test` (**20/20** Vitest tests) passing
   - Live MCP verifier (`npm --workspace @rcfe/mcp run verify:live`) passing over both HTTP and stdio
-  - Live Web eval suite (`npm run web:eval`) passing **6/6**
-  - Full initial live sync verified (`47.2s`), idempotent re-run verified (`1.1s`, zero spurious diffs)
+  - Live Web + Unified MCP eval suite (`npm run web:eval`) passing **7/7**
+  - Wrangler Worker bundle dry-run passing (`301 KiB` gzipped)
 
 ---
 
@@ -95,14 +100,14 @@ npm run build && npm run typecheck && npm test
 
 ---
 
-## 5. Where to Pick Up Next (Recommended Order)
+## 5. Where to Pick Up Next — 10-Minute \$0 Go-Live
 
-### Immediate Quick Wins
-1. **Visual walkthrough on your Mac:** Run `npm run web:dev` and open `http://127.0.0.1:3000` (and `/facility/312700311`, `/facility/198603445`, `/counties`) to inspect the UI firsthand (Chrome DevTools remote debugging was unavailable while away from the Mac).
-2. **Push to GitHub:** `git remote add origin https://github.com/psohal/AgentRCFECatalog.git && git push -u origin main`.
-3. **Optional PostHog Analytics (Free Tier):** Wire PostHog event capture into `apps/mcp` and `apps/web` to track AI client platforms (`clientInfo`/`User-Agent`), top searched counties/cities, and most-queried facilities for Phase 3 outreach.
+Follow **`docs/operations/go-live-checklist.md`**:
+1. Create a free **Neon** Postgres project (US West `us-west-2`), run `db:migrate` and `sync -- --counties=ALL`.
+2. Push to `https://github.com/psohal/AgentRCFECatalog` and add `DATABASE_URL` to GitHub Actions Secrets so daily sync runs automatically in the cloud.
+3. Create a free **PostHog** (US Cloud) project and copy `phc_...`.
+4. Run `npx wrangler login`, `npx wrangler secret put DATABASE_URL`, `npx wrangler secret put POSTHOG_API_KEY`, and `npx wrangler deploy` from `apps/web`.
+5. Submit `/sitemap.xml` to Google Search Console & Bing Webmaster Tools, and register `/mcp` in Claude.ai & public MCP directories.
 
-### Next Major Milestone: Phase 3 — Proprietary Inventory, Owner Claiming & Review Enrichment
-- Decide review enrichment strategy/vendor (keeping \$0/ToS constraints in mind) and add normalized review tables.
-- Add Drizzle migrations for `proprietary_inventory` (live open beds, monthly base rates, clinical care capabilities) and `facility_claims` (administrator verification + magic-link update portal).
-- Launch hyper-local operator seeding across top 100 licensed homes in **Sacramento & Placer Counties**.
+### Deferred Until Traction Proves Demand: Phase 3 (Owner Claim Portal & Live Openings)
+- Revisit `proprietary_inventory`, `facility_claims`, and review enrichment once PostHog shows which counties and facilities AI assistants query most.

@@ -1,9 +1,23 @@
+import { WebStandardStreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js";
+import { createRcfeMcpServer } from "@rcfe/mcp/server";
 import { normalizeFacilityNumber } from "@rcfe/shared";
-import { Hono } from "hono";
+import { Hono, type Context } from "hono";
 import { buildFacilityJsonLd, buildWebsiteJsonLd } from "./agent/jsonld.js";
 import { renderFacilityMarkdown, renderLlmsFullTxt, renderLlmsTxt } from "./agent/markdown.js";
 import { buildOpenApiSpec } from "./agent/openapi.js";
+import {
+  renderCoreSitemap,
+  renderCountiesSitemap,
+  renderFacilitiesSitemap,
+  renderRobotsTxt,
+  renderSitemapIndex,
+} from "./agent/sitemaps.js";
 import { buildFacilityWebMcpContracts, buildSearchWebMcpContracts } from "./agent/webmcp.js";
+import {
+  createPostHogTracker,
+  extractRequestMeta,
+  type AnalyticsTracker,
+} from "./analytics/posthog.js";
 import { SearchQueryParamsSchema, toFacilitySearchFilter } from "./query-params.js";
 import { slugToCounty, type WebRepository } from "./repository.js";
 import { CountiesIndexPage, CountyDetailPage } from "./ui/CountiesPage.js";
@@ -12,19 +26,55 @@ import { HomePage } from "./ui/HomePage.js";
 import { Layout } from "./ui/Layout.js";
 import { DESIGN_SYSTEM_CSS } from "./ui/styles.js";
 
+const SITEMAP_PAGE_SIZE = 2000;
+
+export interface CreateWebAppOptions {
+  baseUrl?: string;
+  analytics?: AnalyticsTracker;
+  posthogApiKey?: string;
+  posthogHost?: string;
+}
+
 function resolveBaseUrl(reqUrl: string, configuredBaseUrl?: string): string {
   if (configuredBaseUrl) return configuredBaseUrl.replace(/\/+$/, "");
   const u = new URL(reqUrl);
   return `${u.protocol}//${u.host}`;
 }
 
-export function createWebApp(repo: WebRepository, options: { baseUrl?: string } = {}): Hono {
+function getSafeWaitUntil(c: Context): ((promise: Promise<unknown>) => void) | undefined {
+  try {
+    const ctx = c.executionCtx;
+    if (ctx && typeof ctx.waitUntil === "function") {
+      // Preserve `ctx` receiver per Cloudflare Workers best practices (never destructure waitUntil)
+      return (p: Promise<unknown>) => ctx.waitUntil(p);
+    }
+  } catch {
+    // Node.js runtime does not define c.executionCtx
+  }
+  return undefined;
+}
+
+export function createWebApp(repo: WebRepository, options: CreateWebAppOptions = {}): Hono {
   const app = new Hono();
+  const analytics =
+    options.analytics ??
+    createPostHogTracker({
+      apiKey: options.posthogApiKey,
+      host: options.posthogHost,
+    });
+
+  // Security headers across all responses
+  app.use("*", async (c, next) => {
+    await next();
+    c.header("X-Content-Type-Options", "nosniff");
+    c.header("Referrer-Policy", "strict-origin-when-cross-origin");
+    c.header("X-Frame-Options", "DENY");
+  });
 
   // Static design-system CSS
   app.get("/assets/styles.css", (c) => {
     c.header("Content-Type", "text/css; charset=utf-8");
-    c.header("Cache-Control", "public, max-age=3600");
+    c.header("Cache-Control", "public, max-age=86400, s-maxage=86400");
     return c.body(DESIGN_SYSTEM_CSS);
   });
 
@@ -33,8 +83,175 @@ export function createWebApp(repo: WebRepository, options: { baseUrl?: string } 
     c.json({
       status: "ok",
       service: "california-rcfe-web",
-      version: "0.1.0",
+      version: "0.2.0",
+      endpoints: {
+        web: "/",
+        mcp: "/mcp",
+        api: "/api/v1/facilities",
+        openapi: "/openapi.json",
+        llms: "/llms.txt",
+        sitemap: "/sitemap.xml",
+      },
+      analytics_enabled: analytics.enabled,
     }),
+  );
+
+  // Crawlability: robots.txt & paginated XML sitemaps
+  app.get("/robots.txt", (c) => {
+    const baseUrl = resolveBaseUrl(c.req.url, options.baseUrl);
+    c.header("Content-Type", "text/plain; charset=utf-8");
+    c.header("Cache-Control", "public, max-age=3600, s-maxage=86400");
+    return c.body(renderRobotsTxt(baseUrl));
+  });
+
+  app.get("/sitemap.xml", async (c) => {
+    const baseUrl = resolveBaseUrl(c.req.url, options.baseUrl);
+    const total = await repo.countAllFacilities();
+    const pageCount = Math.max(1, Math.ceil(total / SITEMAP_PAGE_SIZE));
+    c.header("Content-Type", "application/xml; charset=utf-8");
+    c.header("Cache-Control", "public, max-age=3600, s-maxage=86400");
+    return c.body(renderSitemapIndex(baseUrl, pageCount));
+  });
+
+  app.get("/sitemaps/core.xml", (c) => {
+    const baseUrl = resolveBaseUrl(c.req.url, options.baseUrl);
+    c.header("Content-Type", "application/xml; charset=utf-8");
+    c.header("Cache-Control", "public, max-age=3600, s-maxage=86400");
+    return c.body(renderCoreSitemap(baseUrl));
+  });
+
+  app.get("/sitemaps/counties.xml", async (c) => {
+    const baseUrl = resolveBaseUrl(c.req.url, options.baseUrl);
+    const counties = await repo.listTopCounties(58);
+    c.header("Content-Type", "application/xml; charset=utf-8");
+    c.header("Cache-Control", "public, max-age=3600, s-maxage=86400");
+    return c.body(renderCountiesSitemap(baseUrl, counties));
+  });
+
+  app.get("/sitemaps/facilities/:pageParam", async (c) => {
+    const raw = c.req.param("pageParam") ?? "";
+    const match = raw.match(/^(\d+)\.xml$/);
+    if (!match) {
+      return c.text("Invalid sitemap page.", 404);
+    }
+    const pageNum = Number.parseInt(match[1]!, 10);
+    if (!Number.isFinite(pageNum) || pageNum < 1) {
+      return c.text("Invalid sitemap page.", 404);
+    }
+
+    const rows = await repo.listFacilitySitemapPage(pageNum - 1, SITEMAP_PAGE_SIZE);
+    if (rows.length === 0) {
+      return c.text("Sitemap page not found.", 404);
+    }
+
+    const baseUrl = resolveBaseUrl(c.req.url, options.baseUrl);
+    c.header("Content-Type", "application/xml; charset=utf-8");
+    c.header("Cache-Control", "public, max-age=3600, s-maxage=86400");
+    return c.body(renderFacilitiesSitemap(baseUrl, rows));
+  });
+
+  // Unified Remote MCP Server (Streamable HTTP — works on both Cloudflare Workers & Node.js)
+  app.options("/mcp", (c) => {
+    c.header("Access-Control-Allow-Origin", "*");
+    c.header("Access-Control-Allow-Methods", "GET, POST, DELETE, OPTIONS");
+    c.header("Access-Control-Allow-Headers", "Content-Type, Accept, Mcp-Session-Id");
+    return c.body(null, 204);
+  });
+
+  app.post("/mcp", async (c) => {
+    const startedMs = performance.now();
+    const meta = extractRequestMeta(c.req.raw.headers);
+    const waitUntil = getSafeWaitUntil(c);
+
+    let parsedBody: unknown;
+    try {
+      parsedBody = await c.req.json();
+    } catch {
+      return c.json(
+        {
+          jsonrpc: "2.0",
+          error: { code: -32700, message: "Parse error: invalid JSON body" },
+          id: null,
+        },
+        400,
+      );
+    }
+
+    const server = createRcfeMcpServer(repo);
+    const transport = new WebStandardStreamableHTTPServerTransport({
+      sessionIdGenerator: undefined,
+    });
+
+    await server.connect(transport);
+    const response = await transport.handleRequest(c.req.raw, { parsedBody });
+
+    // Record structured MCP analytics asynchronously via waitUntil (never delays response)
+    if (parsedBody && typeof parsedBody === "object" && !Array.isArray(parsedBody)) {
+      const rpc = parsedBody as { method?: string; params?: Record<string, unknown> };
+      const durationMs = Math.round(performance.now() - startedMs);
+
+      if (rpc.method === "initialize") {
+        const clientInfo = rpc.params?.["clientInfo"] as { name?: string; version?: string } | undefined;
+        analytics.capture(
+          "mcp_initialize",
+          {
+            transport: "streamable-http",
+            client_name: clientInfo?.name ?? null,
+            client_version: clientInfo?.version ?? null,
+            duration_ms: durationMs,
+          },
+          meta,
+          waitUntil,
+        );
+      } else if (rpc.method === "tools/call") {
+        const toolName = typeof rpc.params?.["name"] === "string" ? rpc.params["name"] : "unknown";
+        const toolArgs = (rpc.params?.["arguments"] ?? {}) as Record<string, unknown>;
+        analytics.capture(
+          "mcp_tool_called",
+          {
+            transport: "streamable-http",
+            tool_name: toolName,
+            county: toolArgs["county"] ?? null,
+            city: toolArgs["city"] ?? null,
+            zip: toolArgs["zip"] ?? null,
+            radius_miles: toolArgs["radius_miles"] ?? null,
+            max_capacity: toolArgs["max_capacity"] ?? null,
+            alw_only: toolArgs["alw_only"] ?? null,
+            zero_type_a: toolArgs["zero_type_a"] ?? null,
+            cdss_facility_number: toolArgs["cdss_facility_number"] ?? null,
+            cdss_facility_numbers: toolArgs["cdss_facility_numbers"] ?? null,
+            status_code: response.status,
+            duration_ms: durationMs,
+          },
+          meta,
+          waitUntil,
+        );
+      }
+    }
+
+    // Clone headers to add CORS for browser-based MCP clients (Inspector, remote connectors)
+    const headers = new Headers(response.headers);
+    headers.set("Access-Control-Allow-Origin", "*");
+    headers.set("Access-Control-Expose-Headers", "Mcp-Session-Id");
+    return new Response(response.body, {
+      status: response.status,
+      statusText: response.statusText,
+      headers,
+    });
+  });
+
+  app.on(["GET", "DELETE"], "/mcp", (c) =>
+    c.json(
+      {
+        jsonrpc: "2.0",
+        error: {
+          code: -32000,
+          message: "Method not allowed: stateless Streamable HTTP MCP accepts POST /mcp.",
+        },
+        id: null,
+      },
+      405,
+    ),
   );
 
   // Agent readability indexes: /llms.txt and /llms-full.txt
@@ -42,6 +259,7 @@ export function createWebApp(repo: WebRepository, options: { baseUrl?: string } 
     const baseUrl = resolveBaseUrl(c.req.url, options.baseUrl);
     const summary = await repo.getCountyCatalogSummary();
     c.header("Content-Type", "text/plain; charset=utf-8");
+    c.header("Cache-Control", "public, max-age=300, s-maxage=3600, stale-while-revalidate=86400");
     return c.body(renderLlmsTxt(baseUrl, summary));
   });
 
@@ -49,12 +267,14 @@ export function createWebApp(repo: WebRepository, options: { baseUrl?: string } 
     const baseUrl = resolveBaseUrl(c.req.url, options.baseUrl);
     const summary = await repo.getCountyCatalogSummary();
     c.header("Content-Type", "text/plain; charset=utf-8");
+    c.header("Cache-Control", "public, max-age=300, s-maxage=3600, stale-while-revalidate=86400");
     return c.body(renderLlmsFullTxt(baseUrl, summary));
   });
 
   // OpenAPI 3.1 Specification
   app.get("/openapi.json", (c) => {
     const baseUrl = resolveBaseUrl(c.req.url, options.baseUrl);
+    c.header("Cache-Control", "public, max-age=3600, s-maxage=86400");
     return c.json(buildOpenApiSpec(baseUrl));
   });
 
@@ -72,6 +292,25 @@ export function createWebApp(repo: WebRepository, options: { baseUrl?: string } 
     }
 
     const page = await repo.searchFacilitiesPage(toFacilitySearchFilter(parsed.data));
+
+    analytics.capture(
+      "directory_searched",
+      {
+        channel: "api",
+        county: parsed.data.county ?? null,
+        city: parsed.data.city ?? null,
+        zip: parsed.data.zip ?? null,
+        radius_miles: parsed.data.radius_miles ?? null,
+        max_capacity: parsed.data.max_capacity ?? null,
+        alw_only: parsed.data.alw_only ?? null,
+        zero_type_a: parsed.data.zero_type_a ?? null,
+        result_count: page.totalMatching,
+      },
+      extractRequestMeta(c.req.raw.headers),
+      getSafeWaitUntil(c),
+    );
+
+    c.header("Cache-Control", "public, max-age=60, s-maxage=600, stale-while-revalidate=3600");
     return c.json({
       total_matching: page.totalMatching,
       returned: page.hits.length,
@@ -102,6 +341,22 @@ export function createWebApp(repo: WebRepository, options: { baseUrl?: string } 
         404,
       );
     }
+
+    analytics.capture(
+      "facility_viewed",
+      {
+        channel: "api",
+        cdss_facility_number: profile.facility.cdss_facility_number,
+        county: profile.facility.location.county,
+        city: profile.facility.location.city,
+        license_status: profile.facility.license_status,
+        accepts_alw_medi_cal: profile.facility.accepts_alw_medi_cal,
+      },
+      extractRequestMeta(c.req.raw.headers),
+      getSafeWaitUntil(c),
+    );
+
+    c.header("Cache-Control", "public, max-age=300, s-maxage=3600, stale-while-revalidate=86400");
     return c.json({
       status_warning: profile.statusWarning,
       facility: profile.facility,
@@ -114,6 +369,7 @@ export function createWebApp(repo: WebRepository, options: { baseUrl?: string } 
   app.get("/api/v1/stats", async (c) => {
     const county = c.req.query("county");
     const summary = await repo.getCountyCatalogSummary(county);
+    c.header("Cache-Control", "public, max-age=300, s-maxage=3600, stale-while-revalidate=86400");
     return c.json({
       scope: summary.scopeCounty ? `${summary.scopeCounty} COUNTY, CA` : "STATEWIDE CALIFORNIA",
       last_cdss_sync_at: summary.lastSuccessfulSyncAt,
@@ -182,12 +438,28 @@ export function createWebApp(repo: WebRepository, options: { baseUrl?: string } 
       );
     }
 
+    const f = profile.facility;
+    analytics.capture(
+      "facility_viewed",
+      {
+        channel: isMarkdown ? "markdown" : "html",
+        cdss_facility_number: f.cdss_facility_number,
+        county: f.location.county,
+        city: f.location.city,
+        license_status: f.license_status,
+        accepts_alw_medi_cal: f.accepts_alw_medi_cal,
+      },
+      extractRequestMeta(c.req.raw.headers),
+      getSafeWaitUntil(c),
+    );
+
+    c.header("Cache-Control", "public, max-age=300, s-maxage=3600, stale-while-revalidate=86400");
+
     if (isMarkdown) {
       c.header("Content-Type", "text/markdown; charset=utf-8");
       return c.body(renderFacilityMarkdown(profile, baseUrl));
     }
 
-    const f = profile.facility;
     const jsonLdBlocks = buildFacilityJsonLd(profile, baseUrl);
     const webMcpContracts = buildFacilityWebMcpContracts(baseUrl, f.cdss_facility_number);
 
@@ -209,6 +481,7 @@ export function createWebApp(repo: WebRepository, options: { baseUrl?: string } 
   app.get("/counties", async (c) => {
     const baseUrl = resolveBaseUrl(c.req.url, options.baseUrl);
     const counties = await repo.listTopCounties(58);
+    c.header("Cache-Control", "public, max-age=300, s-maxage=3600, stale-while-revalidate=86400");
     return c.html(
       <Layout
         title="California RCFEs by County — California RCFE Catalog"
@@ -255,6 +528,7 @@ export function createWebApp(repo: WebRepository, options: { baseUrl?: string } 
       );
     }
 
+    c.header("Cache-Control", "public, max-age=300, s-maxage=3600, stale-while-revalidate=86400");
     return c.html(
       <Layout
         title={`${countyName} County RCFEs — California RCFE Catalog`}
@@ -285,6 +559,26 @@ export function createWebApp(repo: WebRepository, options: { baseUrl?: string } 
     const page = await repo.searchFacilitiesPage(toFacilitySearchFilter(params));
     const webMcpContracts = buildSearchWebMcpContracts(baseUrl);
 
+    if (Object.keys(rawQuery).length > 0) {
+      analytics.capture(
+        "directory_searched",
+        {
+          channel: "html",
+          county: params.county ?? null,
+          city: params.city ?? null,
+          zip: params.zip ?? null,
+          radius_miles: params.radius_miles ?? null,
+          max_capacity: params.max_capacity ?? null,
+          alw_only: params.alw_only ?? null,
+          zero_type_a: params.zero_type_a ?? null,
+          result_count: page.totalMatching,
+        },
+        extractRequestMeta(c.req.raw.headers),
+        getSafeWaitUntil(c),
+      );
+    }
+
+    c.header("Cache-Control", "public, max-age=60, s-maxage=600, stale-while-revalidate=3600");
     return c.html(
       <Layout
         title="California RCFE Catalog — Verified CDSS Senior Care Licensing & Compliance"

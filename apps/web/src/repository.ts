@@ -1,19 +1,21 @@
 import {
   compareFacilities,
+  countAllFacilities,
   getCanonicalFacilityByNumber,
   getCountyCatalogSummary,
   getDetailedFacilityProfile,
+  listFacilitySitemapPage,
   searchFacilitiesPage,
   type CountyCatalogSummary,
-  type DbClient,
   type DetailedFacilityProfile,
   type FacilityComparisonResult,
   type FacilitySearchFilter,
   type FacilitySearchPage,
-} from "@rcfe/db";
+  type QueryDbClient,
+} from "@rcfe/db/queries";
+import { facilities } from "@rcfe/db/schema";
 import type { CanonicalFacility } from "@rcfe/shared";
-import { facilities } from "@rcfe/db";
-import { desc, eq, sql } from "drizzle-orm";
+import { desc, sql } from "drizzle-orm";
 
 export interface CountyDirectoryEntry {
   county: string;
@@ -30,6 +32,11 @@ export interface WebRepository {
   compareFacilities(ids: ReadonlyArray<string>): Promise<FacilityComparisonResult>;
   getCountyCatalogSummary(county?: string): Promise<CountyCatalogSummary>;
   listTopCounties(limit?: number): Promise<CountyDirectoryEntry[]>;
+  countAllFacilities(): Promise<number>;
+  listFacilitySitemapPage(
+    pageIndex: number,
+    pageSize?: number,
+  ): Promise<Array<{ cdssFacilityNumber: string; updatedAt: Date }>>;
 }
 
 export function countyToSlug(county: string): string {
@@ -40,13 +47,16 @@ export function slugToCounty(slug: string): string {
   return slug.trim().replace(/-/g, " ").toUpperCase();
 }
 
-export function createPostgresWebRepository(db: DbClient): WebRepository {
+export function createPostgresWebRepository(db: QueryDbClient): WebRepository {
   return {
     searchFacilitiesPage: (filter) => searchFacilitiesPage(db, filter),
     getCanonicalFacilityByNumber: (id) => getCanonicalFacilityByNumber(db, id),
     getDetailedFacilityProfile: (id) => getDetailedFacilityProfile(db, id),
     compareFacilities: (ids) => compareFacilities(db, ids),
     getCountyCatalogSummary: (county) => getCountyCatalogSummary(db, county),
+    countAllFacilities: () => countAllFacilities(db),
+    listFacilitySitemapPage: (pageIndex, pageSize = 2000) =>
+      listFacilitySitemapPage(db, pageIndex, pageSize),
     async listTopCounties(limit = 58) {
       const rows = await db
         .select({

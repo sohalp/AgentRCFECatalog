@@ -15,7 +15,11 @@ const host = process.env.WEB_HOST ?? "127.0.0.1";
 const port = Number.parseInt(process.env.WEB_PORT ?? "3000", 10);
 const conn = createDb(process.env.DATABASE_URL);
 const repo = createPostgresWebRepository(conn.db);
-const app = createWebApp(repo, { baseUrl: process.env.PUBLIC_BASE_URL });
+const app = createWebApp(repo, {
+  baseUrl: process.env.PUBLIC_BASE_URL,
+  posthogApiKey: process.env.POSTHOG_API_KEY,
+  posthogHost: process.env.POSTHOG_HOST,
+});
 
 const server = serve({
   fetch: app.fetch,
@@ -23,7 +27,7 @@ const server = serve({
   port,
 });
 
-console.log(`California RCFE Web Directory listening on http://${host}:${port}`);
+console.log(`California RCFE Unified Web + MCP Server listening on http://${host}:${port} (MCP: /mcp)`);
 
 const shutdown = async () => {
   server.close();

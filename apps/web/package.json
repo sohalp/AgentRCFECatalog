@@ -17,14 +17,25 @@
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "dev": "tsx src/server.ts",
     "start": "node dist/server.js",
-    "eval": "tsx src/evals.ts"
+    "eval": "tsx src/evals.ts",
+    "cf:dev": "wrangler dev",
+    "cf:deploy": "wrangler deploy",
+    "cf:dry-run": "wrangler deploy --dry-run",
+    "cf:types": "wrangler types"
   },
   "dependencies": {
     "@hono/node-server": "^1.13.7",
+    "@modelcontextprotocol/sdk": "^1.12.1",
     "@rcfe/db": "*",
+    "@rcfe/mcp": "*",
     "@rcfe/shared": "*",
     "dotenv": "^16.4.7",
+    "drizzle-orm": "^0.38.3",
     "hono": "^4.6.16",
     "zod": "^3.24.1"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "^4.20250214.0",
+    "wrangler": "^4.4.0"
   }
 }

@@ -303,6 +303,58 @@ async function main(): Promise<void> {
       }),
     );
 
+    // EVAL 7: Production Go-Live Readiness (Unified /mcp, robots.txt, XML sitemaps, Security & Cache Headers)
+    results.push(
+      await runEval("7_production_readiness_and_unified_mcp", async () => {
+        const [robotsRes, smIndexRes, smFac1Res, mcpRes] = await Promise.all([
+          fetch(`${baseUrl}/robots.txt`),
+          fetch(`${baseUrl}/sitemap.xml`),
+          fetch(`${baseUrl}/sitemaps/facilities/1.xml`),
+          fetch(`${baseUrl}/mcp`, {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json",
+              Accept: "application/json, text/event-stream",
+            },
+            body: JSON.stringify({
+              jsonrpc: "2.0",
+              id: 1,
+              method: "tools/call",
+              params: {
+                name: "get_california_rcfe_stats",
+                arguments: { county: "Placer" },
+              },
+            }),
+          }),
+        ]);
+
+        assert.equal(robotsRes.status, 200);
+        assert.equal(robotsRes.headers.get("x-content-type-options"), "nosniff");
+        assert.ok((robotsRes.headers.get("cache-control") ?? "").includes("s-maxage"));
+        const robotsTxt = await robotsRes.text();
+        assert.ok(robotsTxt.includes("OAI-SearchBot") && robotsTxt.includes("ClaudeBot"));
+
+        assert.equal(smIndexRes.status, 200);
+        const smIndexXml = await smIndexRes.text();
+        assert.ok(smIndexXml.includes("/sitemaps/facilities/7.xml"), "Expected 7 paginated facility sitemaps for 13,362 rows");
+
+        assert.equal(smFac1Res.status, 200);
+        const smFac1Xml = await smFac1Res.text();
+        const urlCount = (smFac1Xml.match(/<url>/g) ?? []).length;
+        assert.equal(urlCount, 2000, `Expected 2000 URLs in sitemap-facilities-1.xml, got ${urlCount}`);
+
+        assert.equal(mcpRes.status, 200);
+        const mcpBody = await mcpRes.text();
+        assert.ok(mcpBody.includes("PLACER COUNTY, CA"), "Unified /mcp failed live Placer stats call");
+
+        return {
+          unifiedMcpVerified: true,
+          sitemapPage1Urls: urlCount,
+          securityAndCdnHeadersVerified: true,
+        };
+      }),
+    );
+
     const passedCount = results.filter((r) => r.passed).length;
     console.log(
       JSON.stringify(

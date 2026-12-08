@@ -134,6 +134,16 @@ function createFakeWebRepo(): WebRepository {
         { county: "SACRAMENTO", slug: "sacramento", total: 1121, licensed: 700, alwLicensed: 77 },
       ];
     },
+    async countAllFacilities() {
+      return 3;
+    },
+    async listFacilitySitemapPage(pageIndex) {
+      if (pageIndex !== 0) return [];
+      return all.map((f) => ({
+        cdssFacilityNumber: f.cdss_facility_number,
+        updatedAt: new Date("2026-12-07T04:26:16.261Z"),
+      }));
+    },
   };
 }
 
@@ -244,5 +254,74 @@ describe("@rcfe/web SSR, Agent Mirrors, OpenAPI 3.1 & Anti-Slop Contracts", () =
     for (const emoji of ["🚀", "✨", "🔥", "💡"]) {
       expect(html).not.toContain(emoji);
     }
+  });
+
+  it("serves unified POST /mcp, robots.txt, XML sitemaps, security headers, and privacy-safe PostHog events", async () => {
+    const capturedEvents: Array<{ url: string; body: Record<string, unknown> }> = [];
+    const trackedApp = createWebApp(createFakeWebRepo(), {
+      baseUrl: "https://rcfe.example.com",
+      analytics: (await import("../analytics/posthog.js")).createPostHogTracker({
+        apiKey: "phc_test_key",
+        host: "https://us.i.posthog.com",
+        fetchImpl: (async (url: string | URL | Request, init?: RequestInit) => {
+          capturedEvents.push({
+            url: String(url),
+            body: JSON.parse(String(init?.body ?? "{}")),
+          });
+          return new Response(JSON.stringify({ status: 1 }), { status: 200 });
+        }) as typeof fetch,
+      }),
+    });
+
+    // Security headers + robots.txt + sitemaps
+    const robots = await trackedApp.request("https://rcfe.example.com/robots.txt");
+    expect(robots.status).toBe(200);
+    expect(robots.headers.get("x-content-type-options")).toBe("nosniff");
+    expect(await robots.text()).toContain("Sitemap: https://rcfe.example.com/sitemap.xml");
+
+    const smIndex = await trackedApp.request("https://rcfe.example.com/sitemap.xml");
+    expect(smIndex.status).toBe(200);
+    expect(await smIndex.text()).toContain("/sitemaps/facilities/1.xml");
+
+    const smFac = await trackedApp.request("https://rcfe.example.com/sitemaps/facilities/1.xml");
+    expect(smFac.status).toBe(200);
+    expect(await smFac.text()).toContain("https://rcfe.example.com/facility/312700311");
+
+    // Unified POST /mcp tool call
+    const mcpRes = await trackedApp.request("https://rcfe.example.com/mcp", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Accept: "application/json, text/event-stream",
+        "User-Agent": "Claude-User/1.0",
+        "CF-Connecting-IP": "203.0.113.42",
+      },
+      body: JSON.stringify({
+        jsonrpc: "2.0",
+        id: 1,
+        method: "tools/call",
+        params: {
+          name: "get_california_rcfe_stats",
+          arguments: { county: "Placer" },
+        },
+      }),
+    });
+    expect(mcpRes.status).toBe(200);
+    const mcpText = await mcpRes.text();
+    expect(mcpText).toContain("PLACER COUNTY, CA");
+
+    // Allow microtask queue for async PostHog fetch to resolve
+    await new Promise((r) => setTimeout(r, 20));
+    expect(capturedEvents).toHaveLength(1);
+    const ev = capturedEvents[0]!.body as {
+      event: string;
+      distinct_id: string;
+      properties: Record<string, unknown>;
+    };
+    expect(ev.event).toBe("mcp_tool_called");
+    expect(ev.distinct_id).toMatch(/^anon_[a-f0-9]{24}$/);
+    expect(ev.distinct_id).not.toContain("203.0.113.42");
+    expect(ev.properties["ai_agent_family"]).toBe("claude");
+    expect(ev.properties["tool_name"]).toBe("get_california_rcfe_stats");
   });
 });
