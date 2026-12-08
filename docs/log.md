@@ -1,0 +1,9 @@
+# Knowledge Bundle Changelog
+
+Chronological log of structural additions, updates, and attestations to the AgentRCFECatalog OKF documentation bundle.
+
+## 2026-12-07
+
+- **Created** initial OKF product documentation bundle covering Product (`product/`), California RCFE Domain & Compliance (`domain/`), Data Architecture & Pipeline (`data/`), and Operations (`operations/`).
+- **Attested** Phase 1 live statewide totals (`13,362` CDSS facilities, `101,773` inspections, `60,090` citations, `27,869` complaints, `1,221` DHCS ALW locations / `1,090` matched ALW RCFEs, `13,034` geocoded facilities statewide = **97.5%** PostGIS coverage at \$0) and documented verified upstream CSV quirks in [Ingestion Pipeline](./data/ingestion-pipeline.md).
+- **Recorded** strict \$0 local-first operational baseline and active daily macOS `launchd` schedule (`com.agentrcfecatalog.daily-sync`, 06:00 local time) in [Local Zero-Cost Runbook](./operations/local-zero-cost-runbook.md).
