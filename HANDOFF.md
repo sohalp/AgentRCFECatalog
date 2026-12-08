@@ -99,6 +99,7 @@ Build on top of the battle-tested `@rcfe/db` and `@rcfe/shared` queries already 
 2. Clean Markdown mirrors (`/facility/{id}.md`), `/llms.txt`, and `/llms-full.txt`.
 3. OpenAPI 3.1 REST endpoints (`/api/v1/facilities`, `/api/v1/facilities/{id}`, `/api/v1/stats`, `/openapi.json`).
 4. Lightweight WebMCP declarative tool contracts.
+5. **Analytics (Deferred for Later):** Wire **PostHog** (free tier, 1M events/month) into `apps/mcp` and `apps/web` to track AI client platforms (`clientInfo`/`User-Agent`), top searched counties/cities, and most-queried facilities for Phase 3 operator outreach.
 
 ### After Phase 2: Phase 3 — Proprietary Inventory, Owner Claiming & Review Enrichment
 - Decide on review enrichment strategy/vendor (keeping \$0/ToS constraints in mind) and add review tables.

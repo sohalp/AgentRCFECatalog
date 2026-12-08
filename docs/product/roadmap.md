@@ -35,6 +35,7 @@ During early phases, the platform operates at **\$0 infrastructure and API cost*
 ### Phase 2: Multi-Protocol Agent Accessibility Stack — **In Progress (Phase 2A Complete)**
 - **`apps/mcp` (Phase 2A — Complete):** Read-only MCP server (`search_rcfes`, `get_facility_profile`, `compare_rcfes`, `get_california_rcfe_stats`) + 2 MCP resources over both `stdio` and Streamable HTTP (`/mcp`, `/health`), verified live across 5 Golden Scenarios against all `13,362` CA facilities.
 - **`apps/web` (Phase 2B — Next):** SSR facility profile pages with Schema.org JSON-LD, Markdown mirrors (`/facility/{id}.md`), `/llms.txt`, `/llms-full.txt`, OpenAPI 3.1 REST endpoints, and WebMCP tool contracts.
+- **Analytics (Deferred / PostHog Free Tier):** Add PostHog event capture across `apps/mcp` and `apps/web` to track AI client usage, top searched geographies, and highest-interest facilities for Phase 3 outreach.
 
 ### Phase 3: Closing the "State Data Gap" (Proprietary Inventory & Reviews) — **Planned**
 - Decide review enrichment source/ToS strategy and add normalized review tables.
