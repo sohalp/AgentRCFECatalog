@@ -6,9 +6,21 @@
 
 ---
 
-## 1. Current Status — Ready for \$0 Cloud Go-Live (Phase 1 + Phase 2 + Cloud Prod Prep Complete)
+## 1. Current Status — PERMANENTLY LIVE AT \$0/MONTH
 
-Phase 1 (Data Engine), Phase 2 (`apps/mcp` + `apps/web`), and **Cloudflare Workers + Neon + PostHog production readiness** are 100% built, tested, and verified. Owner Claim Portal (Phase 3) is intentionally deferred until live public traffic and PostHog analytics prove demand.
+Phase 1 (Data Engine), Phase 2 (`apps/mcp` + `apps/web`), and **permanent \$0 cloud production** are live and verified:
+
+- **Live Production URL (Unified Web + REST API + Remote MCP):** https://california-rcfe-catalog.paulsohal.workers.dev
+  - Directory & Search: https://california-rcfe-catalog.paulsohal.workers.dev/
+  - Remote MCP Server (Streamable HTTP): https://california-rcfe-catalog.paulsohal.workers.dev/mcp
+  - Agent Readability Index: https://california-rcfe-catalog.paulsohal.workers.dev/llms.txt
+  - OpenAPI 3.1 Spec: https://california-rcfe-catalog.paulsohal.workers.dev/openapi.json
+  - XML Sitemap Index: https://california-rcfe-catalog.paulsohal.workers.dev/sitemap.xml
+  - Health Check: https://california-rcfe-catalog.paulsohal.workers.dev/health
+- **Cloud Database (Neon Free PostGIS):** Project `ancient-hat-91330618` (org `org-falling-firefly-87786274`, branch `production`) — https://console.neon.tech/app/projects/ancient-hat-91330618/
+- **GitHub & Daily Cloud Sync:** https://github.com/sohalp/AgentRCFECatalog (`DATABASE_URL` Actions secret configured; `.github/workflows/daily-sync.yml` runs daily at `13:00 UTC`)
+- **Analytics (PostHog Free Tier — US Cloud):** Active (`analytics_enabled: true` on Worker; tracks `mcp_initialize`, `mcp_tool_called`, `facility_viewed`, and `directory_searched` with privacy-safe daily-salted SHA-256 `anon_*` IDs)
+- **Owner Claim Portal (Phase 3):** Intentionally deferred until live public traffic & PostHog data prove demand.
 
 ### Live Data Currently Loaded in Local PostGIS
 - **Database:** `agent-rcfe-postgis` (`postgis/postgis:16-3.4-alpine` via `docker-compose.yml`), `DATABASE_URL` in `.env` (`postgres://rcfe:rcfe_local_dev@localhost:5432/rcfe_catalog`)
@@ -100,14 +112,14 @@ npm run build && npm run typecheck && npm test
 
 ---
 
-## 5. Where to Pick Up Next — 10-Minute \$0 Go-Live
+## 5. Where to Pick Up Next — Drive Traction & Measure Demand
 
-Follow **`docs/operations/go-live-checklist.md`**:
-1. Create a free **Neon** Postgres project (US West `us-west-2`), run `db:migrate` and `sync -- --counties=ALL`.
-2. Push to `https://github.com/psohal/AgentRCFECatalog` and add `DATABASE_URL` to GitHub Actions Secrets so daily sync runs automatically in the cloud.
-3. Create a free **PostHog** (US Cloud) project and copy `phc_...`.
-4. Run `npx wrangler login`, `npx wrangler secret put DATABASE_URL`, `npx wrangler secret put POSTHOG_API_KEY`, and `npx wrangler deploy` from `apps/web`.
-5. Submit `/sitemap.xml` to Google Search Console & Bing Webmaster Tools, and register `/mcp` in Claude.ai & public MCP directories.
-
-### Deferred Until Traction Proves Demand: Phase 3 (Owner Claim Portal & Live Openings)
-- Revisit `proprietary_inventory`, `facility_claims`, and review enrichment once PostHog shows which counties and facilities AI assistants query most.
+1. **Test your permanent Remote MCP URL right now in Claude.ai / ChatGPT:**
+   - Add custom connector: `https://california-rcfe-catalog.paulsohal.workers.dev/mcp`
+2. **Submit for discovery (5 min, \$0):**
+   - Submit `https://california-rcfe-catalog.paulsohal.workers.dev/sitemap.xml` to Google Search Console & Bing Webmaster Tools.
+   - Register `https://california-rcfe-catalog.paulsohal.workers.dev/mcp` in public MCP registries (Smithery, Glama, Awesome-MCP).
+3. **Watch PostHog (US Cloud):**
+   - Track which AI platforms (`ai_agent_family`), counties, and specific `cdss_facility_number` profiles get queried most.
+4. **Optional Phase 3 (once traction proves demand):**
+   - Build `proprietary_inventory` + `facility_claims` ("Claim Your Facility" portal) targeting the highest-queried counties/homes from PostHog.
