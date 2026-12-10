@@ -1,77 +1,137 @@
-# AgentRCFECatalog — Phase 1: Automated California RCFE Data & Compliance Engine
+# California RCFE Catalog (`AgentRCFECatalog`)
 
-A **\$0 local-first** TypeScript monorepo that catalogs all **13,362+ California Residential Care Facilities for the Elderly (RCFEs)** daily, enriches them with DHCS Assisted Living Waiver (ALW) eligibility and PostGIS geospatial coordinates, and exposes deterministic, hallucination-free compliance summaries with full source provenance.
+A **\$0/month**, always-on directory and AI-agent API covering all **13,364+ California Residential Care Facilities for the Elderly (RCFEs)** — synced daily from California state agencies (CDSS & DHCS) and hosted permanently in the cloud.
 
-## Documentation (OKF Bundle)
+---
 
-Full product strategy, California RCFE regulatory compliance rules, canonical schemas, and zero-cost operations runbooks live in the **Open Knowledge Format (OKF)** bundle at [`docs/index.md`](./docs/index.md).
+## 1. Where Everything Lives (Your Live System at a Glance)
 
-## Architecture (Phase 1)
+You do **not** need your Mac turned on for this to stay online or stay up to date. Everything runs in forever-free cloud tiers:
 
-- **`apps/web`**: Calm civic-healthcare Hono SSR directory (`npm run web:dev`, `http://127.0.0.1:3000`) serving SSR facility dossiers, Schema.org JSON-LD, `/facility/{id}.md` Markdown mirrors (`82.8%` smaller than HTML), `/llms.txt`, OpenAPI 3.1 (`/openapi.json`), `/api/v1/*`, WebMCP tool contracts, and automated 6-part evals (`npm run web:eval`).
-- **`apps/mcp`**: Model Context Protocol server (`@modelcontextprotocol/sdk`) exposing 4 read-only tools (`search_rcfes`, `get_facility_profile`, `compare_rcfes`, `get_california_rcfe_stats`) and 2 resources over both `stdio` (`npm run mcp:stdio`) and Streamable HTTP (`npm run mcp:http`).
-- **`packages/shared`**: Canonical facility Zod schemas, normalization utilities, California H&S Code § 1569.47 lead-eligibility checks, and a deterministic Title 22 / H&S Code § 1569 regulation lookup engine.
-- **`packages/db`**: Drizzle ORM + PostgreSQL/PostGIS schema (`facilities`, `inspections`, `citations`, `complaints`, `dhcs_alw_rosters`, `sync_runs`, `facility_change_events`), spatial GIST index, SQL migration runner, and geospatial radius query helpers.
-- **`packages/pipeline`**:
-  - **CDSS Transparency API CSV sync**: Custom parser supporting CDSS's variable-width rows (38–849 columns), schema-drift fail-fast protection, hash-based incremental diffing, and field-level `facility_change_events` auditing.
-  - **DHCS ALW roster sync**: Matches DHCS 10-digit NPI ALW records to CDSS 9-digit facility numbers via normalized `address + ZIP` and `phone + ZIP`, setting `accepts_alw_medi_cal` and backfilling DHCS coordinates at \$0.
-  - **US Census Batch Geocoder**: Free US government batch geocoder populating PostGIS `geography(Point, 4326)` points and backfilling missing `county` names via California County FIPS codes.
-  - **CLI & Observability**: `sync`, `sync-cdss`, `sync-dhcs`, `geocode`, `query`, `inspect`, and `status` commands, plus optional Slack/Discord webhook alerting.
+| Piece | Service | What It Does | Link / Location | Cost |
+| --- | --- | --- | --- | --- |
+| **Live Website & Remote MCP** | **Cloudflare Workers** | Serves the human web directory, Markdown mirrors, REST API, sitemaps, AND the Remote MCP server from one global edge URL. | https://california-rcfe-catalog.paulsohal.workers.dev | \$0/mo |
+| **Cloud Database** | **Neon (PostgreSQL + PostGIS)** | Stores all `13,364` facilities, `101k+` visits, `60k+` Title 22 citations, `27k+` complaints, `1,083` Medi-Cal ALW matches, and `13,037` PostGIS map coordinates. | [Neon Console (`ancient-hat-91330618`)](https://console.neon.tech/app/projects/ancient-hat-91330618/) | \$0/mo |
+| **Daily Auto-Updater** | **GitHub Actions** | Wakes up every morning at `13:00 UTC` (~5–6 AM Pacific), downloads fresh CDSS & DHCS files, diffs changes, and geocodes any brand-new addresses into Neon. | [GitHub Repo & Actions](https://github.com/sohalp/AgentRCFECatalog) | \$0/mo |
+| **Usage Analytics** | **PostHog (US Cloud)** | Tracks which AI assistants (Claude, ChatGPT, Perplexity), counties, and specific facilities get queried most (privacy-safe hashed IDs, zero PII). | https://us.posthog.com | \$0/mo |
+| **Local Codebase** | **Your Mac** | Source code, tests, evals, and documentation. | `/Users/luna/Dev/AgentRCFECatalog` | \$0/mo |
 
-## Quickstart (\$0 Local Setup)
+---
 
-### 1. Install dependencies & configure `.env`
+## 2. How the Pieces Connect
 
-```bash
-cp .env.example .env
-npm install
+```mermaid
+flowchart LR
+    CA["California Public Data ($0)\nCDSS CSV + DHCS ALW + US Census"] --> GHA["GitHub Actions\nDaily Sync (13:00 UTC)"]
+    GHA --> DB[("Neon PostGIS\n13,364 CA RCFEs")]
+    DB --> Worker["Cloudflare Worker (apps/web)\ncalifornia-rcfe-catalog.paulsohal.workers.dev"]
+    Worker --> Humans["Families & Search Engines\n/, /facility/:id, /counties, /sitemap.xml"]
+    Worker --> Agents["AI Assistants (Claude / ChatGPT / Bots)\n/mcp, /facility/:id.md, /llms.txt, /api/v1/*"]
+    Worker -. "async waitUntil()" .-> PH["PostHog Analytics\nDemand & Top Facilities"]
 ```
 
-### 2. Start local PostgreSQL + PostGIS and run migrations
+---
 
+## 3. Your Important Live URLs
+
+- **Human Web Directory & Search:** https://california-rcfe-catalog.paulsohal.workers.dev/
+- **Remote MCP Server (for Claude.ai / ChatGPT):** https://california-rcfe-catalog.paulsohal.workers.dev/mcp
+- **Example Facility Dossier (Human):** https://california-rcfe-catalog.paulsohal.workers.dev/facility/312700311
+- **Example Facility Mirror (AI Markdown, 82.8% smaller):** https://california-rcfe-catalog.paulsohal.workers.dev/facility/312700311.md
+- **AI Readability Index (`/llms.txt`):** https://california-rcfe-catalog.paulsohal.workers.dev/llms.txt
+- **OpenAPI 3.1 REST Spec:** https://california-rcfe-catalog.paulsohal.workers.dev/openapi.json
+- **XML Sitemap Index (for Google & Bing):** https://california-rcfe-catalog.paulsohal.workers.dev/sitemap.xml
+- **Health Check:** https://california-rcfe-catalog.paulsohal.workers.dev/health
+
+---
+
+## 4. Everyday Owner Playbook (Only the Commands You Actually Need)
+
+### Check That Everything Is Healthy
+1. Open https://california-rcfe-catalog.paulsohal.workers.dev/health — should return `"status": "ok"` and `"analytics_enabled": true`.
+2. Check **GitHub → Actions → Daily California RCFE Data Sync** to confirm daily cloud syncs are green.
+3. Check **PostHog → Activity / Insights** to see `mcp_tool_called`, `facility_viewed`, and `directory_searched` events rolling in.
+
+### Connect to Claude.ai (Web or Mobile App)
+1. In Claude, go to **Settings → Connectors → Add custom connector**.
+2. Paste `https://california-rcfe-catalog.paulsohal.workers.dev/mcp` (leave OAuth blank).
+3. Ask questions like:
+   - *"Find licensed 6-bed senior care homes within 10 miles of Rocklin, CA with zero Type A citations."*
+   - *"Which licensed facilities in Sacramento County accept Medi-Cal ALW? Compare the top 3."*
+   - *"Check facility 312700311 — is it licensed and what Title 22 citations does it have?"*
+
+### Run Locally on Your Mac (Optional Development)
 ```bash
-npm run db:up
-npm run db:migrate
-```
+cd /Users/luna/Dev/AgentRCFECatalog
 
-### 3. Run the daily sync pipeline
+# Start local dev server (reads DATABASE_URL from your gitignored .env)
+npm run web:dev
+# Open http://127.0.0.1:3000
 
-```bash
-# Full statewide CDSS + DHCS sync + Census geocoding for GEOCODE_COUNTIES (default: SACRAMENTO,PLACER)
-npm run sync
-
-# Or geocode all California counties statewide:
-npm run geocode -- --counties=ALL
-```
-
-### 4. Query facilities via PostGIS radius search
-
-```bash
-# Licensed 6-bed homes within 10 miles of Rocklin, CA with zero Type A citations
-npm run query -- --lat=38.7907 --lng=-121.2358 --radius=10 --max-capacity=6 --zero-type-a --limit=5
-
-# Inspect a single facility by 9-digit CDSS Facility Number
-npm run pipeline inspect 015601302
-
-# View catalog totals and recent sync runs
-npm run pipeline status
-```
-
-## Free Daily Automation Options
-
-### Option A: Local macOS `launchd` (\$0, runs on your Mac at 6:00 AM daily)
-
-```bash
-bash scripts/install-launchd.sh
-```
-
-### Option B: GitHub Actions (\$0 free tier)
-
-`.github/workflows/daily-sync.yml` runs daily at `13:00 UTC`. Configure `DATABASE_URL` (e.g., Neon or Supabase free-tier PostGIS) and optional `ALERT_WEBHOOK_URL` in your repository secrets.
-
-## Testing & Verification
-
-```bash
-npm run typecheck
+# Run all automated unit & protocol tests (20 tests)
 npm test
+
+# Run the live 7-dimension quality & anti-slop eval suite
+npm run web:eval
+
+# Run a manual data sync immediately (bypassing local cache)
+npm run sync -- --no-cache
 ```
+
+### Deploy Code Changes to Production
+Whenever you edit code and want it live on Cloudflare Workers:
+
+```bash
+cd /Users/luna/Dev/AgentRCFECatalog
+npm run build && npm run typecheck && npm test
+cd apps/web && npx wrangler deploy
+```
+
+### Manage Secrets Safely (Never Commit `.env`)
+Secrets live in **two places** (never in Git):
+- **Cloudflare Workers:** `cd apps/web && npx wrangler secret put DATABASE_URL` (or `POSTHOG_API_KEY`)
+- **GitHub Actions:** Repo → **Settings → Secrets and variables → Actions** (`DATABASE_URL`, optional `ALERT_WEBHOOK_URL`)
+
+---
+
+## 5. What Each Folder in This Repo Does
+
+```text
+AgentRCFECatalog/
+├── apps/
+│   ├── web/              # The LIVE Cloudflare Worker: SSR pages, /facility/:id.md, /llms.txt,
+│   │                     #   OpenAPI 3.1 REST API, XML sitemaps, PostHog tracker, AND unified /mcp
+│   └── mcp/              # Core MCP tool definitions (shared by apps/web) + local stdio MCP server
+├── packages/
+│   ├── shared/           # Canonical facility JSON schema, normalization, Title 22 citation lookup,
+│   │                     #   and California H&S Code § 1569.47 / ALW compliance guardrails
+│   ├── db/               # Drizzle ORM + PostGIS schema, SQL migrations, Neon HTTP driver, and queries
+│   └── pipeline/         # Daily CDSS CSV + DHCS ALW + US Census Geocoder sync engine & CLI
+├── docs/                 # Open Knowledge Format (OKF) documentation bundle (start at docs/index.md)
+├── .github/workflows/    # Automated daily cloud sync (daily-sync.yml)
+├── scripts/              # Optional local macOS launchd scripts (not needed now that GitHub Actions runs daily)
+├── neon.ts               # Neon project infrastructure config (linked to ancient-hat-91330618)
+└── HANDOFF.md            # Up-to-date project status & next-step pickup notes
+```
+
+---
+
+## 6. What's Done vs. What's Waiting (Product Roadmap)
+
+- **Phase 1 — Data & Compliance Engine:** **Done & Running Daily** (`13,364` facilities, `13,037` geocoded, deterministic Title 22 notes, DHCS ALW matching, change-event auditing).
+- **Phase 2 — Multi-Protocol Agent & Web Stack:** **Done & Live in Production** (SSR web directory, JSON-LD, `.md` mirrors, `/llms.txt`, OpenAPI 3.1, WebMCP, Remote `/mcp`, PostHog analytics, sitemaps, `7/7` evals).
+- **Phase 3 — Owner Claim Portal, Live Bed Openings & Reviews:** **Intentionally Paused Until Traction** — wait for PostHog to show which counties and facilities families & AI assistants query most, then build owner claiming targeted directly at that proven demand.
+- **Phase 4 — Monetization (Compliant Tours, Operator SaaS, B2B API):** **Future** (all California H&S Code § 1569.47 & Medi-Cal ALW zero-fee guardrails are already encoded in `can_route_paid_leads`).
+
+---
+
+## 7. Deep-Dive Documentation (OKF Bundle)
+
+Start at [`docs/index.md`](./docs/index.md) for the full structured documentation graph:
+- [Product Vision & Architecture](./docs/product/vision-and-architecture.md)
+- [Phased Roadmap](./docs/product/roadmap.md)
+- [California Compliance Guardrails](./docs/domain/compliance-guardrails.md)
+- [Canonical Facility Schema](./docs/data/canonical-facility-schema.md)
+- [MCP Server Reference](./docs/data/mcp-server.md)
+- [Web Directory, REST API & Evals](./docs/data/web-and-api.md)
+- [Zero-Cost Production Go-Live Checklist](./docs/operations/go-live-checklist.md)
