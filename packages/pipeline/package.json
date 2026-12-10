@@ -15,7 +15,8 @@
   "scripts": {
     "build": "tsc -p tsconfig.json",
     "typecheck": "tsc -p tsconfig.json --noEmit",
-    "cli": "tsx src/cli.ts"
+    "cli": "tsx src/cli.ts",
+    "indexnow:submit": "tsx src/indexnow-cli.ts"
   },
   "dependencies": {
     "@rcfe/db": "*",

@@ -50,7 +50,10 @@ async function runEval(
 async function main(): Promise<void> {
   const conn = createDb(process.env.DATABASE_URL);
   const repo = createPostgresWebRepository(conn.db);
-  const app = createWebApp(repo);
+  const app = createWebApp(repo, {
+    mcpRegistryAuth: "v=MCPv1; k=ed25519; p=ykEsjuQ3Zvwr6noBMHxsv2b1sjGywGtFvJBNSdVY+RQ=",
+    indexNowKey: "e0a4c59ae7d1911a5fd17ccd9406dabd",
+  });
 
   const server = serve({
     fetch: app.fetch,
@@ -428,6 +431,99 @@ async function main(): Promise<void> {
           californiaCitiesInSitemap: cityCount,
           rocklinCityPageVerified: true,
           regulatoryGuidesVerified: 3,
+        };
+      }),
+    );
+
+    // EVAL 9: 2026 Agent Discovery Boost (RFC 9727 api-catalog, Link headers, Dataset JSON-LD, Content-Signal, City/County .md, Registry Auth, IndexNow Key, MCP Prompts)
+    results.push(
+      await runEval("9_agent_discovery_boost", async () => {
+        const [
+          apiCatRes,
+          homeRes,
+          homeMdRes,
+          cityMdRes,
+          countyMdRes,
+          robotsRes,
+          authRes,
+          idxRes,
+          mcpPromptsRes,
+          mcpSearchRes,
+        ] = await Promise.all([
+          fetch(`${baseUrl}/.well-known/api-catalog`),
+          fetch(`${baseUrl}/`),
+          fetch(`${baseUrl}/`, { headers: { Accept: "text/markdown" } }),
+          fetch(`${baseUrl}/city/rocklin.md`),
+          fetch(`${baseUrl}/county/placer.md`),
+          fetch(`${baseUrl}/robots.txt`),
+          fetch(`${baseUrl}/.well-known/mcp-registry-auth`),
+          fetch(`${baseUrl}/e0a4c59ae7d1911a5fd17ccd9406dabd.txt`),
+          fetch(`${baseUrl}/mcp`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json", Accept: "application/json, text/event-stream" },
+            body: JSON.stringify({ jsonrpc: "2.0", id: 2, method: "prompts/list", params: {} }),
+          }),
+          fetch(`${baseUrl}/mcp`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json", Accept: "application/json, text/event-stream" },
+            body: JSON.stringify({
+              jsonrpc: "2.0",
+              id: 3,
+              method: "tools/call",
+              params: { name: "search_rcfes", arguments: { city: "Rocklin", limit: 1 } },
+            }),
+          }),
+        ]);
+
+        assert.equal(apiCatRes.status, 200);
+        assert.ok((apiCatRes.headers.get("content-type") ?? "").includes("application/linkset+json"));
+        const apiCat = (await apiCatRes.json()) as any;
+        assert.equal(apiCat.linkset?.length, 2);
+
+        const homeLink = homeRes.headers.get("link") ?? "";
+        assert.ok(homeLink.includes('rel="api-catalog"'));
+        const homeHtml = await homeRes.text();
+        const homeLd = extractJsonLd(homeHtml);
+        assert.equal(homeLd[0]?.["@type"], "WebSite");
+        assert.equal(homeLd[1]?.["@type"], "Dataset");
+
+        assert.equal(homeMdRes.status, 200);
+        assert.ok((homeMdRes.headers.get("content-type") ?? "").includes("text/markdown"));
+        assert.equal(cityMdRes.status, 200);
+        assert.ok((await cityMdRes.text()).includes("# Rocklin, CA"));
+        assert.equal(countyMdRes.status, 200);
+        assert.ok((await countyMdRes.text()).includes("# Placer County, CA"));
+
+        const robotsTxt = await robotsRes.text();
+        assert.ok(robotsTxt.includes("Content-Signal: search=yes, ai-input=yes, ai-train=yes"));
+        assert.ok(robotsTxt.includes("GPTBot") && robotsTxt.includes("Google-Extended"));
+
+        assert.equal(authRes.status, 200);
+        assert.ok((await authRes.text()).startsWith("v=MCPv1; k=ed25519; p="));
+        assert.equal(idxRes.status, 200);
+        assert.equal(await idxRes.text(), "e0a4c59ae7d1911a5fd17ccd9406dabd");
+
+        assert.equal(mcpPromptsRes.status, 200);
+        const promptsBody = await mcpPromptsRes.text();
+        assert.ok(
+          promptsBody.includes("find_safe_board_and_care") &&
+            promptsBody.includes("check_facility_safety_record") &&
+            promptsBody.includes("find_medi_cal_alw_homes"),
+          "Missing curated MCP prompts",
+        );
+
+        assert.equal(mcpSearchRes.status, 200);
+        const searchBody = await mcpSearchRes.text();
+        assert.ok(searchBody.includes("canonical_url"), "MCP search_rcfes missing canonical_url citation");
+
+        return {
+          apiCatalogVerified: true,
+          datasetJsonLdVerified: true,
+          homepageLinkHeadersVerified: true,
+          cityCountyMarkdownVerified: true,
+          registryAuthAndIndexNowVerified: true,
+          mcpPromptsVerified: 3,
+          mcpCanonicalUrlCitationsVerified: true,
         };
       }),
     );

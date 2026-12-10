@@ -1,4 +1,9 @@
-import type { CountyCatalogSummary, DetailedFacilityProfile } from "@rcfe/db";
+import type {
+  CityCatalogSummary,
+  CountyCatalogSummary,
+  DetailedFacilityProfile,
+  FacilitySearchHit,
+} from "@rcfe/db";
 
 function facilityTypeLabel(code: string): string {
   if (code === "RCFE_SMALL_BOARD_AND_CARE") return "Small Board & Care Home (1–6 Beds)";
@@ -105,11 +110,12 @@ export function renderLlmsTxt(baseUrl: string, summary: CountyCatalogSummary): s
 - Last CDSS sync: ${summary.lastSuccessfulSyncAt ?? "See /api/v1/stats"}
 
 ## Agent & Machine Endpoints
-- [Remote MCP Server (Streamable HTTP)](${baseUrl}/mcp): Direct Model Context Protocol endpoint exposing \`search_rcfes\`, \`get_facility_profile\`, \`compare_rcfes\`, and \`get_california_rcfe_stats\` for Claude, ChatGPT, and care-navigation agents.
+- [Remote MCP Server (Streamable HTTP)](${baseUrl}/mcp): Direct Model Context Protocol endpoint exposing \`search_rcfes\`, \`get_facility_profile\`, \`compare_rcfes\`, \`get_california_rcfe_stats\`, and 3 curated workflows for Claude, ChatGPT, and care-navigation agents.
 - [MCP Server Card (SEP-2127)](${baseUrl}/.well-known/mcp/server-card.json): Auto-discovery metadata for MCP clients and registries (also served at \`/.well-known/mcp.json\`).
+- [API Catalog (RFC 9727)](${baseUrl}/.well-known/api-catalog): Standard \`application/linkset+json\` index linking both the REST API and Remote MCP Server.
 - [OpenAPI 3.1 Specification](${baseUrl}/openapi.json): Complete REST API schema for programmatic search, facility lookup, comparison, and stats.
 - [Search Facilities REST API](${baseUrl}/api/v1/facilities): Multi-constraint JSON search (PostGIS radius around lat/lng, city, or ZIP; capacity; zero Type A citations; Medi-Cal ALW; license status).
-- [Facility Markdown Mirror Pattern](${baseUrl}/facility/312700311.md): Append \`.md\` to any \`/facility/{9-digit-cdss-number}\` URL — or send \`Accept: text/markdown\` to \`/facility/{id}\` — for a token-efficient plain-Markdown dossier (~83% smaller than HTML).
+- [Markdown Mirrors & Content Negotiation](${baseUrl}/facility/312700311.md): Append \`.md\` to any \`/facility/{id}\`, \`/city/{slug}\`, \`/county/{slug}\`, or \`/guides/{slug}\` URL — or send \`Accept: text/markdown\` — for a token-efficient Markdown dossier (~83% smaller than HTML).
 - [Statewide & County Stats API](${baseUrl}/api/v1/stats): Live regulatory and ALW breakdown statewide or by \`?county=Placer\`.
 - [Full Context Guide](${baseUrl}/llms-full.txt): Complete California RCFE regulatory definitions, Title 22 citation guide, and compliance guardrails.
 
@@ -155,4 +161,92 @@ export function renderLlmsFullTxt(baseUrl: string, summary: CountyCatalogSummary
 - Token-efficient Markdown dossier for CDSS facility 312700311:
   \`GET ${baseUrl}/facility/312700311.md\`
 `;
+}
+
+export function renderCityMarkdown(
+  summary: CityCatalogSummary,
+  displayCity: string,
+  hits: ReadonlyArray<FacilitySearchHit>,
+  baseUrl: string,
+): string {
+  const cleanBase = baseUrl.replace(/\/+$/, "");
+  const lines: string[] = [
+    `# ${displayCity}, CA — Residential Care Facilities for the Elderly (RCFEs)`,
+    "",
+    `- **County:** ${summary.primaryCounty ?? "California"}`,
+    `- **Actively Licensed RCFEs:** ${summary.totals.licensed} (${summary.totals.totalFacilities} total cataloged including Closed/Pending/Probation)`,
+    `- **Small Board & Care Homes (1–6 Beds):** ${summary.totals.smallBoardAndCareLicensed}`,
+    `- **Assisted Living Communities (7+ Beds):** ${summary.totals.assistedLivingLicensed}`,
+    `- **Zero Reported Type A Citations:** ${summary.totals.zeroTypeALicensed}`,
+    `- **Medi-Cal Assisted Living Waiver (ALW):** ${summary.totals.alwLicensed}`,
+    `- **Last CDSS Sync:** ${summary.lastSuccessfulSyncAt ?? "Daily"}`,
+    "",
+    "## Licensed Facilities (Sorted by Cleanest Compliance)",
+    "",
+  ];
+
+  for (const hit of hits) {
+    const f = hit.facility;
+    const c = f.compliance_summary_reported;
+    lines.push(
+      `- **${f.name}** (CDSS \`${f.cdss_facility_number}\`) — ${f.capacity ?? "?"} beds, Type A: ${c.type_a_citations}, Type B: ${c.type_b_citations}, ALW: ${f.accepts_alw_medi_cal ? "Yes" : "No"} — [Dossier](${cleanBase}/facility/${f.cdss_facility_number}) | [Markdown](${cleanBase}/facility/${f.cdss_facility_number}.md)`,
+    );
+  }
+
+  lines.push(
+    "",
+    "## Machine Links",
+    "",
+    `- **Human Page:** ${cleanBase}/city/${summary.slug}`,
+    `- **REST API Query:** ${cleanBase}/api/v1/facilities?city=${encodeURIComponent(displayCity)}&license_status=Licensed`,
+    `- **Remote MCP Endpoint:** ${cleanBase}/mcp`,
+    "",
+  );
+
+  return lines.join("\n");
+}
+
+export function renderCountyMarkdown(
+  countyName: string,
+  slug: string,
+  summary: CountyCatalogSummary,
+  hits: ReadonlyArray<FacilitySearchHit>,
+  baseUrl: string,
+): string {
+  const cleanBase = baseUrl.replace(/\/+$/, "");
+  const t = summary.totals;
+  const lines: string[] = [
+    `# ${countyName} County, CA — Residential Care Facilities for the Elderly (RCFEs)`,
+    "",
+    `- **Actively Licensed RCFEs:** ${t.licensed.toLocaleString("en-US")} (${t.totalFacilities.toLocaleString("en-US")} total cataloged)`,
+    `- **Small Board & Care Homes (1–6 Beds):** ${t.smallBoardAndCareLicensed.toLocaleString("en-US")}`,
+    `- **Assisted Living Communities (7+ Beds):** ${t.assistedLivingLicensed.toLocaleString("en-US")}`,
+    `- **Medi-Cal ALW Licensed Facilities:** ${t.alwLicensed.toLocaleString("en-US")}`,
+    `- **On Probation:** ${t.probation} | **Pending:** ${t.pending} | **Closed:** ${t.closed}`,
+    `- **Last CDSS Sync:** ${summary.lastSuccessfulSyncAt ?? "Daily"}`,
+    "",
+    "## Top Licensed Facilities (Sorted by Cleanest Compliance)",
+    "",
+  ];
+
+  for (const hit of hits) {
+    const f = hit.facility;
+    const c = f.compliance_summary_reported;
+    lines.push(
+      `- **${f.name}** (${f.location.city ?? countyName}, CDSS \`${f.cdss_facility_number}\`) — ${f.capacity ?? "?"} beds, Type A: ${c.type_a_citations}, Type B: ${c.type_b_citations}, ALW: ${f.accepts_alw_medi_cal ? "Yes" : "No"} — [Dossier](${cleanBase}/facility/${f.cdss_facility_number}) | [Markdown](${cleanBase}/facility/${f.cdss_facility_number}.md)`,
+    );
+  }
+
+  lines.push(
+    "",
+    "## Machine Links",
+    "",
+    `- **Human Page:** ${cleanBase}/county/${slug}`,
+    `- **REST API Query:** ${cleanBase}/api/v1/facilities?county=${encodeURIComponent(countyName)}&license_status=Licensed`,
+    `- **Stats JSON:** ${cleanBase}/api/v1/stats?county=${encodeURIComponent(countyName)}`,
+    `- **Remote MCP Endpoint:** ${cleanBase}/mcp`,
+    "",
+  );
+
+  return lines.join("\n");
 }

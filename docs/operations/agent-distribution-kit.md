@@ -21,15 +21,15 @@ trust:
 
 # Agent Distribution & Traffic Playbook (\$0 Submission Kit)
 
-Everything technical is already live and verified on `https://rcfe.seniorshomesafetychecklist.com` (v0.3.0):
+Everything technical and automated distribution is already live and verified on `https://rcfe.seniorshomesafetychecklist.com` (v0.4.0):
 
-- **534 California City Landing Pages** (`/cities`, `/city/:slug`) + `/sitemaps/cities.xml`
-- **3 Live-Data California Regulatory Guides** (`/guides/:slug` + `.md` mirrors + `Article`/`FAQPage` JSON-LD)
-- **SEP-2127 MCP Server Card** (`/.well-known/mcp/server-card.json` & `/.well-known/mcp.json`)
-- **HTTP `Accept: text/markdown` Content Negotiation** with `Vary: Accept` and `Link` alternate headers
-- **GitHub SEO Metadata** (`description`, `homepage`, and 9 discovery topics on `sohalp/AgentRCFECatalog`)
+- **Official MCP Registry (`registry.modelcontextprotocol.io`) — ALREADY PUBLISHED & ACTIVE:** `com.seniorshomesafetychecklist.rcfe/california-rcfe-catalog@0.4.0` (verified via HTTP Ed25519 at `/.well-known/mcp-registry-auth`)
+- **IndexNow (Bing & ChatGPT Search) — ALREADY ACTIVE:** 1,094 priority URLs submitted (`HTTP 200 OK`) and automated daily delta pings wired into `.github/workflows/daily-sync.yml`
+- **2026 Machine-Discovery Stack:** RFC 9727 `/.well-known/api-catalog`, RFC 8288 homepage `Link` headers, Cloudflare `Content-Signal` + 14 AI crawlers in `/robots.txt`, `Schema.org/Dataset` JSON-LD (Google Dataset Search), SEP-2127 MCP Server Card, and `Accept: text/markdown` + `.md` mirrors across `/`, `/city/:slug`, `/county/:slug`, `/facility/:id`, and `/guides/:slug`
+- **MCP Server Discoverability:** 4 tools + 2 resources + 3 curated MCP Prompts + `canonical_url` backlinks on every facility hit
+- **534 California City Landing Pages** (`/cities`, `/city/:slug`) + **3 Live-Data Regulatory Guides** + GitHub SEO metadata (`sohalp/AgentRCFECatalog`)
 
-The remaining leverage is **~15 minutes of free, one-time manual submissions** (which require your Google/Microsoft/GitHub browser sign-in). Use the exact copy below.
+The remaining optional leverage is **~10 minutes of free manual submissions** that require your browser login (Google Search Console, Bing Webmaster Tools dashboard, secondary MCP directories, and a backlink from `www.seniorshomesafetychecklist.com`). Use the exact copy below.
 
 ---
 
@@ -78,7 +78,7 @@ Register your public, zero-auth Streamable HTTP Remote MCP endpoint so Claude, C
 1. **Smithery** — https://smithery.ai/new (Submit GitHub repo `https://github.com/sohalp/AgentRCFECatalog` or remote Streamable HTTP URL `https://rcfe.seniorshomesafetychecklist.com/mcp`)
 2. **Glama** — https://glama.ai/mcp/servers/add (Paste GitHub repo URL `https://github.com/sohalp/AgentRCFECatalog`)
 3. **PulseMCP** — https://www.pulsemcp.com/submit (Paste GitHub repo + remote URL)
-4. **Official MCP Registry** — https://registry.modelcontextprotocol.io (Follow publisher verification via GitHub `io.github.sohalp/california-rcfe-catalog` or domain DNS once you attach a custom domain)
+4. **Official MCP Registry — DONE:** Already published and active at `https://registry.modelcontextprotocol.io/v0/servers?search=california-rcfe-catalog` (`com.seniorshomesafetychecklist.rcfe/california-rcfe-catalog@0.4.0`). To publish a future version bump, update `server.json` and run `mcp-publisher login http -domain rcfe.seniorshomesafetychecklist.com -private-key-file .secrets/mcp-registry-ed25519.hex && mcp-publisher publish`.
 5. **`awesome-mcp-servers` PR** — https://github.com/punkpeye/awesome-mcp-servers (Add one bullet under **Healthcare / Public Data**):
    ```markdown
    - [sohalp/AgentRCFECatalog](https://github.com/sohalp/AgentRCFECatalog) ☁️ - Remote MCP server and deterministic directory for all 13,364+ California Residential Care Facilities for the Elderly (RCFEs) with daily CDSS Title 22 citations, PostGIS radius search, and Medi-Cal ALW status (`https://rcfe.seniorshomesafetychecklist.com/mcp`).

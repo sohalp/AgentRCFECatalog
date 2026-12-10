@@ -9,7 +9,12 @@ import { CALIFORNIA_RCFE_REGULATIONS_GUIDE } from "./guide.js";
 import type { RcfeRepository } from "./repository.js";
 
 export const MCP_SERVER_NAME = "california-rcfe-catalog";
-export const MCP_SERVER_VERSION = "0.1.0";
+export const MCP_SERVER_VERSION = "0.4.0";
+export const DEFAULT_PUBLIC_BASE_URL = "https://rcfe.seniorshomesafetychecklist.com";
+
+export interface CreateRcfeMcpServerOptions {
+  publicBaseUrl?: string;
+}
 
 const SearchRcfesInputSchema = {
   query: z
@@ -109,7 +114,11 @@ const GetStatsInputSchema = {
     .describe("Optional California county name (e.g. 'Placer'). Omit for statewide California totals."),
 };
 
-export function createRcfeMcpServer(repo: RcfeRepository): McpServer {
+export function createRcfeMcpServer(
+  repo: RcfeRepository,
+  options: CreateRcfeMcpServerOptions = {},
+): McpServer {
+  const publicBaseUrl = (options.publicBaseUrl ?? DEFAULT_PUBLIC_BASE_URL).replace(/\/+$/, "");
   const server = new McpServer({
     name: MCP_SERVER_NAME,
     version: MCP_SERVER_VERSION,
@@ -118,7 +127,7 @@ export function createRcfeMcpServer(repo: RcfeRepository): McpServer {
   // Tool 1: Multi-constraint California RCFE search
   server.tool(
     "search_rcfes",
-    "Search California Residential Care Facilities for the Elderly (RCFEs) using live CDSS licensing, Title 22 citations, DHCS Medi-Cal ALW status, and PostGIS geospatial radius filters. Always cite the returned provenance.source_url for verification.",
+    "Search California Residential Care Facilities for the Elderly (RCFEs) using live CDSS licensing, Title 22 citations, DHCS Medi-Cal ALW status, and PostGIS geospatial radius filters. Always cite both canonical_url (interactive compliance dossier) and provenance.source_url (CDSS state record) when recommending facilities.",
     SearchRcfesInputSchema,
     {
       readOnlyHint: true,
@@ -177,6 +186,8 @@ export function createRcfeMcpServer(repo: RcfeRepository): McpServer {
         search_center: page.searchCenter,
         results: page.hits.map((h) => ({
           distance_miles: h.distanceMiles,
+          canonical_url: `${publicBaseUrl}/facility/${h.facility.cdss_facility_number}`,
+          markdown_url: `${publicBaseUrl}/facility/${h.facility.cdss_facility_number}.md`,
           facility: h.facility,
         })),
       };
@@ -227,6 +238,8 @@ export function createRcfeMcpServer(repo: RcfeRepository): McpServer {
       }
 
       const payload = {
+        canonical_url: `${publicBaseUrl}/facility/${profile.facility.cdss_facility_number}`,
+        markdown_url: `${publicBaseUrl}/facility/${profile.facility.cdss_facility_number}.md`,
         status_warning: profile.statusWarning,
         facility: profile.facility,
         recent_inspections: profile.recentInspections,
@@ -271,6 +284,7 @@ export function createRcfeMcpServer(repo: RcfeRepository): McpServer {
         type_b_citations: f.compliance_summary_reported.type_b_citations,
         substantiated_complaints: f.compliance_summary_reported.substantiated_complaints,
         last_visit_date: f.compliance_summary_reported.last_visit_date,
+        canonical_url: `${publicBaseUrl}/facility/${f.cdss_facility_number}`,
         source_url: f.provenance.source_url,
       }));
 
@@ -389,6 +403,72 @@ export function createRcfeMcpServer(repo: RcfeRepository): McpServer {
         ],
       };
     },
+  );
+
+  // Prompt 1: Guided search for safe small board-and-care homes near a city
+  server.prompt(
+    "find_safe_board_and_care",
+    "Find actively licensed California small board-and-care homes (1–6 beds) near a city with zero Type A immediate-risk citations and compare the top options.",
+    {
+      city: z.string().min(2).describe("California city name (e.g. Rocklin, Roseville, Walnut Creek)"),
+      radius_miles: z.string().optional().describe("Search radius in miles (default '10')"),
+      max_capacity: z.string().optional().describe("Maximum licensed beds (default '6')"),
+    },
+    async ({ city, radius_miles, max_capacity }) => {
+      const radius = radius_miles?.trim() || "10";
+      const cap = max_capacity?.trim() || "6";
+      return {
+        messages: [
+          {
+            role: "user",
+            content: {
+              type: "text",
+              text: `Use search_rcfes to find actively Licensed California RCFEs within ${radius} miles of ${city}, CA with max_capacity=${cap} and zero_type_a=true (sorted by cleanest_compliance). Then call compare_rcfes on the top 3 matches and present a concise safety comparison table citing each facility's canonical_url and official CDSS provenance.source_url.`,
+            },
+          },
+        ],
+      };
+    },
+  );
+
+  // Prompt 2: Deep safety & Title 22 compliance check for one specific facility
+  server.prompt(
+    "check_facility_safety_record",
+    "Audit a specific California RCFE's license status, probation/closure warnings, Title 22 Type A/B citations, and complaint history.",
+    {
+      cdss_facility_number: z.string().min(7).describe("9-digit California CDSS Facility Number (e.g. 312700311)"),
+    },
+    async ({ cdss_facility_number }) => ({
+      messages: [
+        {
+          role: "user",
+          content: {
+            type: "text",
+            text: `Call get_facility_profile for CDSS facility ${cdss_facility_number}. Clearly state whether the facility is Licensed, Pending, On Probation, or Closed, highlight any status_warning, summarize its Type A vs. Type B citations and deterministic Title 22 plain_english_notes, note whether it accepts Medi-Cal ALW, and include both its canonical_url and official CDSS source_url.`,
+          },
+        },
+      ],
+    }),
+  );
+
+  // Prompt 3: Find Medi-Cal Assisted Living Waiver (ALW) participating RCFEs by county
+  server.prompt(
+    "find_medi_cal_alw_homes",
+    "Find actively licensed California RCFEs accepting the DHCS Medi-Cal Assisted Living Waiver (ALW) in a given county.",
+    {
+      county: z.string().min(2).describe("California county name (e.g. Sacramento, Los Angeles, Alameda)"),
+    },
+    async ({ county }) => ({
+      messages: [
+        {
+          role: "user",
+          content: {
+            type: "text",
+            text: `Use get_california_rcfe_stats for county="${county}" and search_rcfes with county="${county}", alw_only=true, license_status="Licensed", sort_by="cleanest_compliance", limit=10. Present the top licensed Medi-Cal ALW homes with capacity, Type A/B citation counts, canonical_url, and official CDSS source_url, noting that California Medi-Cal ALW placements carry zero referral fees.`,
+          },
+        },
+      ],
+    }),
   );
 
   return server;

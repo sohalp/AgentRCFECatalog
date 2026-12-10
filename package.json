@@ -25,6 +25,7 @@
     "sync:dhcs": "npm --workspace @rcfe/pipeline run cli -- sync-dhcs",
     "geocode": "npm --workspace @rcfe/pipeline run cli -- geocode",
     "query": "npm --workspace @rcfe/pipeline run cli -- query",
+    "indexnow:submit": "npm --workspace @rcfe/pipeline run indexnow:submit --",
     "mcp:stdio": "npm --workspace @rcfe/mcp run stdio",
     "mcp:http": "npm --workspace @rcfe/mcp run http",
     "web:dev": "npm --workspace @rcfe/web run dev",

@@ -1,4 +1,4 @@
-import type { CityCatalogSummary, DetailedFacilityProfile } from "@rcfe/db/queries";
+import type { CityCatalogSummary, CountyCatalogSummary, DetailedFacilityProfile } from "@rcfe/db/queries";
 import type { RegulatoryGuide } from "./guides.js";
 
 export function buildWebsiteJsonLd(baseUrl: string): Record<string, unknown> {
@@ -17,6 +17,59 @@ export function buildWebsiteJsonLd(baseUrl: string): Record<string, unknown> {
       },
       "query-input": "required name=search_term_string",
     },
+  };
+}
+
+export function buildDatasetJsonLd(
+  baseUrl: string,
+  summary: CountyCatalogSummary,
+): Record<string, unknown> {
+  const cleanBase = baseUrl.replace(/\/+$/, "");
+  return {
+    "@context": "https://schema.org",
+    "@type": "Dataset",
+    name: "California Residential Care Facilities for the Elderly (RCFE) Licensing, Compliance & Medi-Cal ALW Dataset",
+    alternateName: "California RCFE Catalog",
+    description: `Daily-synced public dataset covering all ${summary.totals.totalFacilities.toLocaleString("en-US")} California Residential Care Facilities for the Elderly (${summary.totals.licensed.toLocaleString("en-US")} Licensed, ${summary.totals.alwLicensed.toLocaleString("en-US")} Medi-Cal ALW, ${summary.totals.geocoded.toLocaleString("en-US")} geocoded) compiled from California CDSS CCLD and DHCS public records.`,
+    url: `${cleanBase}/`,
+    license: "https://www.cdss.ca.gov/inforesources/community-care-licensing",
+    isAccessibleForFree: true,
+    creator: {
+      "@type": "Organization",
+      name: "California RCFE Catalog",
+      url: `${cleanBase}/`,
+    },
+    spatialCoverage: {
+      "@type": "Place",
+      name: "California, United States",
+    },
+    dateModified: summary.lastSuccessfulSyncAt ?? undefined,
+    variableMeasured: [
+      "CDSS 9-digit Facility Number",
+      "License Status (Licensed, Pending, Probation, Closed)",
+      "Licensed Bed Capacity",
+      "Title 22 Type A and Type B Citations",
+      "Substantiated Complaint Allegations",
+      "Medi-Cal Assisted Living Waiver (ALW) Eligibility",
+      "PostGIS Geographic Coordinates",
+    ],
+    distribution: [
+      {
+        "@type": "DataDownload",
+        encodingFormat: "application/json",
+        contentUrl: `${cleanBase}/api/v1/facilities`,
+      },
+      {
+        "@type": "DataDownload",
+        encodingFormat: "application/openapi+json",
+        contentUrl: `${cleanBase}/openapi.json`,
+      },
+      {
+        "@type": "DataDownload",
+        encodingFormat: "text/plain",
+        contentUrl: `${cleanBase}/llms.txt`,
+      },
+    ],
   };
 }
 

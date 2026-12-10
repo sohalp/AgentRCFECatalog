@@ -1,0 +1,18 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "com.seniorshomesafetychecklist.rcfe/california-rcfe-catalog",
+  "title": "California RCFE Catalog",
+  "description": "California RCFE senior care licensing, Title 22 citations, PostGIS search & Medi-Cal ALW data.",
+  "websiteUrl": "https://rcfe.seniorshomesafetychecklist.com",
+  "repository": {
+    "url": "https://github.com/sohalp/AgentRCFECatalog",
+    "source": "github"
+  },
+  "version": "0.4.0",
+  "remotes": [
+    {
+      "type": "streamable-http",
+      "url": "https://rcfe.seniorshomesafetychecklist.com/mcp"
+    }
+  ]
+}

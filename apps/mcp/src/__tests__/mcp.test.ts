@@ -192,6 +192,8 @@ describe("@rcfe/mcp protocol integration", () => {
     const parsed = JSON.parse(getFirstTextContent(res));
     expect(parsed.total_matching).toBe(2);
     expect(parsed.search_center.resolvedFrom).toBe("city_centroid");
+    expect(parsed.results[0].canonical_url).toBe("https://rcfe.seniorshomesafetychecklist.com/facility/312700311");
+    expect(parsed.results[0].markdown_url).toBe("https://rcfe.seniorshomesafetychecklist.com/facility/312700311.md");
 
     // ALW filter enforces can_route_paid_leads === false
     const alwRes = await client.callTool({
@@ -256,5 +258,18 @@ describe("@rcfe/mcp protocol integration", () => {
     const facRes = await client.readResource({ uri: "rcfe://facility/312700311" });
     const facJson = JSON.parse((facRes.contents[0] as { text: string }).text);
     expect(facJson.cdss_facility_number).toBe("312700311");
+
+    // Curated MCP Prompts
+    const prompts = await client.listPrompts();
+    expect(prompts.prompts.map((p) => p.name).sort()).toEqual([
+      "check_facility_safety_record",
+      "find_medi_cal_alw_homes",
+      "find_safe_board_and_care",
+    ]);
+    const promptMsg = await client.getPrompt({
+      name: "find_safe_board_and_care",
+      arguments: { city: "Rocklin" },
+    });
+    expect(promptMsg.messages[0]?.content.type).toBe("text");
   });
 });

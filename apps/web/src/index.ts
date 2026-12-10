@@ -2,6 +2,7 @@ export * from "./repository.js";
 export * from "./query-params.js";
 export * from "./app.js";
 export * from "./analytics/posthog.js";
+export * from "./agent/api-catalog.js";
 export * from "./agent/markdown.js";
 export * from "./agent/guides.js";
 export * from "./agent/jsonld.js";

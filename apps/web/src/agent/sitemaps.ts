@@ -14,6 +14,7 @@ export function renderRobotsTxt(baseUrl: string): string {
   return `# California RCFE Catalog — Open Public Licensing & Compliance Directory
 # Search engines and AI assistants are explicitly welcome.
 User-agent: *
+Content-Signal: search=yes, ai-input=yes, ai-train=yes
 Allow: /
 
 User-agent: OAI-SearchBot
@@ -22,13 +23,40 @@ Allow: /
 User-agent: ChatGPT-User
 Allow: /
 
+User-agent: GPTBot
+Allow: /
+
 User-agent: ClaudeBot
 Allow: /
 
 User-agent: Claude-SearchBot
 Allow: /
 
+User-agent: Claude-User
+Allow: /
+
 User-agent: PerplexityBot
+Allow: /
+
+User-agent: Perplexity-User
+Allow: /
+
+User-agent: Google-Extended
+Allow: /
+
+User-agent: Applebot-Extended
+Allow: /
+
+User-agent: DuckAssistBot
+Allow: /
+
+User-agent: Bingbot
+Allow: /
+
+User-agent: Amazonbot
+Allow: /
+
+User-agent: Meta-ExternalAgent
 Allow: /
 
 Sitemap: ${baseUrl}/sitemap.xml
@@ -69,6 +97,7 @@ export function renderCoreSitemap(baseUrl: string): string {
     { loc: `${baseUrl}/llms.txt`, changefreq: "daily", priority: "0.8" },
     { loc: `${baseUrl}/llms-full.txt`, changefreq: "daily", priority: "0.8" },
     { loc: `${baseUrl}/openapi.json`, changefreq: "weekly", priority: "0.7" },
+    { loc: `${baseUrl}/.well-known/api-catalog`, changefreq: "weekly", priority: "0.7" },
     { loc: `${baseUrl}/.well-known/mcp/server-card.json`, changefreq: "weekly", priority: "0.7" },
   ];
 

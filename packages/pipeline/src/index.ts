@@ -6,4 +6,5 @@ export * from "./cdss/sync.js";
 export * from "./dhcs/parser.js";
 export * from "./dhcs/sync.js";
 export * from "./geocode/census.js";
+export * from "./indexnow.js";
 export * from "./runner.js";

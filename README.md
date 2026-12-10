@@ -38,7 +38,9 @@ flowchart LR
 - **All 534 California City Pages:** https://rcfe.seniorshomesafetychecklist.com/cities (e.g., [/city/rocklin](https://rcfe.seniorshomesafetychecklist.com/city/rocklin))
 - **3 Live-Data California Regulatory Guides (+ `.md` mirrors):** https://rcfe.seniorshomesafetychecklist.com/guides
 - **Remote MCP Server (for Claude.ai / ChatGPT):** https://rcfe.seniorshomesafetychecklist.com/mcp
+- **Official MCP Registry Listing:** `com.seniorshomesafetychecklist.rcfe/california-rcfe-catalog@0.4.0` ([verify live](https://registry.modelcontextprotocol.io/v0/servers?search=california-rcfe-catalog))
 - **MCP Server Card (SEP-2127 Auto-Discovery):** https://rcfe.seniorshomesafetychecklist.com/.well-known/mcp/server-card.json
+- **RFC 9727 API Catalog:** https://rcfe.seniorshomesafetychecklist.com/.well-known/api-catalog
 - **Example Facility Dossier (Human / `Accept: text/markdown`):** https://rcfe.seniorshomesafetychecklist.com/facility/312700311
 - **Example Facility Mirror (AI Markdown, 82.7% smaller):** https://rcfe.seniorshomesafetychecklist.com/facility/312700311.md
 - **AI Readability Index (`/llms.txt`):** https://rcfe.seniorshomesafetychecklist.com/llms.txt
@@ -71,11 +73,14 @@ cd /Users/luna/Dev/AgentRCFECatalog
 npm run web:dev
 # Open http://127.0.0.1:3000
 
-# Run all automated unit & protocol tests (21 tests)
+# Run all automated unit & protocol tests (24 tests)
 npm test
 
-# Run the live 8-dimension quality, AEO & anti-slop eval suite
+# Run the live 9-dimension quality, AEO & agent-discovery eval suite
 npm run web:eval
+
+# Push updated URLs to Bing & ChatGPT Search via IndexNow
+npm run indexnow:submit -- --bootstrap
 
 # Run a manual data sync immediately (bypassing local cache)
 npm run sync -- --no-cache
@@ -122,7 +127,7 @@ AgentRCFECatalog/
 ## 6. What's Done vs. What's Waiting (Product Roadmap)
 
 - **Phase 1 — Data & Compliance Engine:** **Done & Running Daily** (`13,364` facilities, `13,037` geocoded, deterministic Title 22 notes, DHCS ALW matching, change-event auditing).
-- **Phase 2 — Multi-Protocol Agent & Web Stack + AEO:** **Done & Live in Production (v0.3.0)** (SSR web directory, 534 city pages, 3 live-data regulatory guides, JSON-LD, `.md` mirrors + `Accept: text/markdown` negotiation, `/llms.txt`, SEP-2127 MCP Server Card, OpenAPI 3.1, WebMCP, Remote `/mcp`, PostHog analytics, sitemaps, `8/8` evals).
+- **Phase 2 — Multi-Protocol Agent & Web Stack + Agent Discovery Boost:** **Done & Live in Production (v0.4.0)** (SSR web directory, 534 city pages, 3 live-data regulatory guides, `WebSite`+`Dataset`+`LocalBusiness`+`FAQPage` JSON-LD, `.md` mirrors + `Accept: text/markdown` negotiation across all hubs, `/llms.txt`, RFC 9727 `/.well-known/api-catalog`, SEP-2127 MCP Server Card, Official MCP Registry listing, automated daily IndexNow push for Bing & ChatGPT Search, OpenAPI 3.1, WebMCP, Remote `/mcp` with 3 curated prompts, PostHog analytics, sitemaps, `9/9` evals).
 - **Phase 3 — Owner Claim Portal, Live Bed Openings & Reviews:** **Intentionally Paused Until Traction** — wait for PostHog to show which counties and facilities families & AI assistants query most, then build owner claiming targeted directly at that proven demand.
 - **Phase 4 — Monetization (Compliant Tours, Operator SaaS, B2B API):** **Future** (all California H&S Code § 1569.47 & Medi-Cal ALW zero-fee guardrails are already encoded in `can_route_paid_leads`).
 

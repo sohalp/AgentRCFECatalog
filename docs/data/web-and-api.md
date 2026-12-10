@@ -16,7 +16,7 @@ tags:
   - evals
 provenance:
   source: apps/web/src/app.tsx, apps/web/src/evals.ts, apps/web/src/ui/styles.ts
-  verified_by: phase-2b-eval-suite-8-of-8
+  verified_by: phase-2b-eval-suite-9-of-9
 trust:
   level: authoritative
   stale_after: 2027-06-10
@@ -37,14 +37,16 @@ trust:
 | `GET /counties` & `GET /county/{slug}` | `text/html` | Browseable 58-county index (highlighting Sacramento & Placer launch metro). |
 | `GET /guides` & `GET /guides/{slug}` (`.md`) | `text/html` or `text/markdown` | 3 live-data California regulatory guides (`type-a-vs-type-b-citations`, `medi-cal-assisted-living-waiver-alw`, `board-and-care-vs-assisted-living-california`) with `Article` + `FAQPage` JSON-LD, `.md` mirrors, and `Accept: text/markdown` negotiation. |
 | `GET /.well-known/mcp/server-card.json` & `/.well-known/mcp.json` | `application/json` | SEP-2127 MCP Server Card auto-discovery metadata pointing to `POST /mcp`. |
+| `GET /.well-known/api-catalog` | `application/linkset+json` | RFC 9727 API Catalog linking both `/api/v1/facilities` and `/mcp` with `service-desc`, `service-doc`, and `status`. |
+| `GET /.well-known/mcp-registry-auth` & `/<INDEXNOW_KEY>.txt` | `text/plain` | Official MCP Registry Ed25519 HTTP domain proof and IndexNow instant-indexing verification key. |
 | `GET /llms.txt` & `GET /llms-full.txt` | `text/plain` | Agent readability index & California RCFE regulatory guide. |
 | `GET /openapi.json` | `application/json` | Valid OpenAPI 3.1.0 specification. |
 | `GET /api/v1/facilities` | `application/json` | Multi-constraint REST search (`400` on invalid filters). |
 | `GET /api/v1/facilities/{id}` | `application/json` | Single facility detailed JSON dossier (`404` if missing). |
 | `GET /api/v1/stats` | `application/json` | Statewide or `?county=...` catalog counts and last CDSS sync timestamp. |
-| `POST /mcp` | `text/event-stream` / JSON | Unified stateless Streamable HTTP Remote MCP Server (works on both Cloudflare Workers and Node.js). |
-| `GET /robots.txt` & `/sitemap.xml` | `text/plain` / `application/xml` | AI-crawler-friendly robots policy & XML sitemap index (`/sitemaps/core.xml`, `/sitemaps/counties.xml`, `/sitemaps/cities.xml` with 534 cities, and 7 paginated `/sitemaps/facilities/{n}.xml`). |
-| `GET /health` | `application/json` | Health check (`version: "0.3.0"`), endpoint directory & analytics status. |
+| `POST /mcp` | `text/event-stream` / JSON | Unified stateless Streamable HTTP Remote MCP Server (4 tools, 2 resources, 3 curated prompts, `canonical_url` citations). |
+| `GET /robots.txt` & `/sitemap.xml` | `text/plain` / `application/xml` | `Content-Signal: search=yes, ai-input=yes, ai-train=yes`, 14 explicitly welcomed AI crawlers, and XML sitemap index. |
+| `GET /health` | `application/json` | Health check (`version: "0.4.0"`), endpoint directory & analytics status. |
 
 ## Anti-Slop Design System (`apps/web/src/ui/styles.ts`)
 
@@ -54,7 +56,7 @@ trust:
 
 ## Automated Eval Suite (`npm run web:eval`)
 
-Verifies **8 dimensions** live against PostgreSQL/PostGIS (both local Docker and remote Neon):
+Verifies **9 dimensions** live against PostgreSQL/PostGIS (both local Docker and remote Neon):
 1. **Cross-Protocol Factual Parity** (`REST` vs `SSR_HTML` vs `JSON_LD` vs `MARKDOWN`)
 2. **Agent Token Efficiency** (measured `82.7%` byte reduction on `.md` mirrors + live facility total in `/llms.txt`)
 3. **Structured Protocol Specs** (OpenAPI 3.1.0, Schema.org `LocalBusiness`+`FAQPage`, `/llms.txt`, WebMCP)
@@ -63,6 +65,7 @@ Verifies **8 dimensions** live against PostgreSQL/PostGIS (both local Docker and
 6. **Warm Query Latency** (`<150ms` local PostGIS budget; `<1000ms` remote cloud Neon WAN budget)
 7. **Production Readiness & Unified MCP** (`POST /mcp`, `/robots.txt`, `/sitemap.xml`, security & CDN cache headers)
 8. **Agent Discovery & AEO** (SEP-2127 MCP Server Cards, `Accept: text/markdown` + `Vary`/`Link` headers, `534` CA cities in `/sitemaps/cities.xml`, `/city/rocklin` `CollectionPage`+`FAQPage` JSON-LD, 3 live-data regulatory guides + `.md`)
+9. **2026 Agent Discovery Boost** (RFC 9727 `/.well-known/api-catalog`, RFC 8288 homepage `Link` headers, `Schema.org/Dataset` JSON-LD, `Content-Signal` + AI bots in `robots.txt`, city/county/home Markdown mirrors, Official MCP Registry auth proof, IndexNow key file, 3 MCP Prompts, `canonical_url` citations)
 
 ## Related Documents
 

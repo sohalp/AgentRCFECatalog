@@ -2,14 +2,22 @@ import { WebStandardStreamableHTTPServerTransport } from "@modelcontextprotocol/
 import { createRcfeMcpServer } from "@rcfe/mcp/server";
 import { normalizeFacilityNumber } from "@rcfe/shared";
 import { Hono, type Context } from "hono";
+import { buildApiCatalog } from "./agent/api-catalog.js";
 import {
   buildCityJsonLd,
+  buildDatasetJsonLd,
   buildFacilityJsonLd,
   buildGuideJsonLd,
   buildWebsiteJsonLd,
 } from "./agent/jsonld.js";
 import { buildRegulatoryGuides, renderGuideMarkdown } from "./agent/guides.js";
-import { renderFacilityMarkdown, renderLlmsFullTxt, renderLlmsTxt } from "./agent/markdown.js";
+import {
+  renderCityMarkdown,
+  renderCountyMarkdown,
+  renderFacilityMarkdown,
+  renderLlmsFullTxt,
+  renderLlmsTxt,
+} from "./agent/markdown.js";
 import { buildOpenApiSpec } from "./agent/openapi.js";
 import { buildMcpServerCard } from "./agent/server-card.js";
 import {
@@ -51,6 +59,8 @@ export interface CreateWebAppOptions {
   analytics?: AnalyticsTracker;
   posthogApiKey?: string;
   posthogHost?: string;
+  mcpRegistryAuth?: string;
+  indexNowKey?: string;
 }
 
 function resolveBaseUrl(reqUrl: string, configuredBaseUrl?: string): string {
@@ -101,7 +111,7 @@ export function createWebApp(repo: WebRepository, options: CreateWebAppOptions =
     c.json({
       status: "ok",
       service: "california-rcfe-web",
-      version: "0.3.0",
+      version: "0.4.0",
       endpoints: {
         web: "/",
         cities: "/cities",
@@ -109,6 +119,7 @@ export function createWebApp(repo: WebRepository, options: CreateWebAppOptions =
         guides: "/guides",
         mcp: "/mcp",
         mcp_server_card: "/.well-known/mcp/server-card.json",
+        api_catalog: "/.well-known/api-catalog",
         api: "/api/v1/facilities",
         openapi: "/openapi.json",
         llms: "/llms.txt",
@@ -127,6 +138,37 @@ export function createWebApp(repo: WebRepository, options: CreateWebAppOptions =
   };
   app.get("/.well-known/mcp/server-card.json", serveServerCard);
   app.get("/.well-known/mcp.json", serveServerCard);
+
+  // RFC 9727 API Catalog (/.well-known/api-catalog)
+  app.get("/.well-known/api-catalog", (c) => {
+    const baseUrl = resolveBaseUrl(c.req.url, options.baseUrl);
+    c.header("Content-Type", 'application/linkset+json; profile="https://www.rfc-editor.org/info/rfc9727"');
+    c.header("Access-Control-Allow-Origin", "*");
+    c.header("Cache-Control", "public, max-age=3600, s-maxage=86400");
+    return c.body(JSON.stringify(buildApiCatalog(baseUrl), null, 2));
+  });
+
+  // Official MCP Registry HTTP domain-ownership verification (/.well-known/mcp-registry-auth)
+  if (options.mcpRegistryAuth?.trim()) {
+    const authValue = options.mcpRegistryAuth.trim();
+    app.get("/.well-known/mcp-registry-auth", (c) => {
+      c.header("Content-Type", "text/plain; charset=utf-8");
+      c.header("Cache-Control", "public, max-age=300, s-maxage=3600");
+      return c.body(authValue);
+    });
+  }
+
+  // IndexNow instant-indexing key verification file (/<INDEXNOW_KEY>.txt)
+  if (options.indexNowKey?.trim()) {
+    const cleanIndexNowKey = options.indexNowKey.trim();
+    if (/^[a-zA-Z0-9-]{8,128}$/.test(cleanIndexNowKey)) {
+      app.get(`/${cleanIndexNowKey}.txt`, (c) => {
+        c.header("Content-Type", "text/plain; charset=utf-8");
+        c.header("Cache-Control", "public, max-age=3600, s-maxage=86400");
+        return c.body(cleanIndexNowKey);
+      });
+    }
+  }
 
   // Crawlability: robots.txt & paginated XML sitemaps
   app.get("/robots.txt", (c) => {
@@ -217,7 +259,9 @@ export function createWebApp(repo: WebRepository, options: CreateWebAppOptions =
       );
     }
 
-    const server = createRcfeMcpServer(repo);
+    const server = createRcfeMcpServer(repo, {
+      publicBaseUrl: resolveBaseUrl(c.req.url, options.baseUrl),
+    });
     const transport = new WebStandardStreamableHTTPServerTransport({
       sessionIdGenerator: undefined,
     });
@@ -538,15 +582,19 @@ export function createWebApp(repo: WebRepository, options: CreateWebAppOptions =
     );
   });
 
-  // Single City Directory (/city/:slug)
-  app.get("/city/:slug", async (c) => {
-    const slug = c.req.param("slug").toLowerCase();
+  // Single City Directory (/city/:slug and /city/:slug.md + Accept: text/markdown)
+  app.get("/city/:slugParam", async (c) => {
+    const rawParam = c.req.param("slugParam");
+    const isExplicitMarkdown = rawParam.endsWith(".md");
+    const wantsMarkdown = isExplicitMarkdown || prefersMarkdown(c.req.header("accept"));
+    const slug = (isExplicitMarkdown ? rawParam.slice(0, -3) : rawParam).toLowerCase();
     const offsetRaw = Number.parseInt(c.req.query("offset") ?? "0", 10);
     const offset = Number.isFinite(offsetRaw) && offsetRaw >= 0 ? offsetRaw : 0;
     const baseUrl = resolveBaseUrl(c.req.url, options.baseUrl);
 
     const summary = await repo.getCityCatalogSummaryBySlug(slug);
     if (!summary) {
+      if (wantsMarkdown) return c.text(`City not found: ${slug}`, 404);
       return c.html(
         <Layout
           title="City Not Found — California RCFE Catalog"
@@ -578,18 +626,28 @@ export function createWebApp(repo: WebRepository, options: CreateWebAppOptions =
         slug: summary.slug,
         county: summary.primaryCounty,
         licensed_count: summary.totals.licensed,
+        channel: wantsMarkdown ? "markdown" : "html",
       },
       extractRequestMeta(c.req.raw.headers),
       getSafeWaitUntil(c),
     );
 
-    const jsonLdBlocks = buildCityJsonLd(summary, displayCity, baseUrl);
     c.header("Cache-Control", "public, max-age=300, s-maxage=3600, stale-while-revalidate=86400");
+    c.header("Vary", "Accept");
+    c.header("Link", `<${baseUrl}/city/${summary.slug}.md>; rel="alternate"; type="text/markdown"`);
+
+    if (wantsMarkdown) {
+      c.header("Content-Type", "text/markdown; charset=utf-8");
+      return c.body(renderCityMarkdown(summary, displayCity, page.hits, baseUrl));
+    }
+
+    const jsonLdBlocks = buildCityJsonLd(summary, displayCity, baseUrl);
     return c.html(
       <Layout
         title={`${displayCity}, CA Senior Care & Board-and-Care Homes (RCFEs) — California RCFE Catalog`}
         description={`Compare ${summary.totals.licensed} actively licensed senior care homes in ${displayCity}, CA (${summary.totals.smallBoardAndCareLicensed} small 1–6 bed homes, ${summary.totals.zeroTypeALicensed} with zero Type A citations, ${summary.totals.alwLicensed} Medi-Cal ALW).`}
         canonicalUrl={`${baseUrl}/city/${summary.slug}`}
+        markdownAlternateUrl={`${baseUrl}/city/${summary.slug}.md`}
         jsonLdBlocks={jsonLdBlocks}
       >
         <CityDetailPage summary={summary} displayCity={displayCity} page={page} />
@@ -693,9 +751,12 @@ export function createWebApp(repo: WebRepository, options: CreateWebAppOptions =
     );
   });
 
-  // Single County Directory (/county/:slug)
-  app.get("/county/:slug", async (c) => {
-    const slug = c.req.param("slug").toLowerCase();
+  // Single County Directory (/county/:slug and /county/:slug.md + Accept: text/markdown)
+  app.get("/county/:slugParam", async (c) => {
+    const rawParam = c.req.param("slugParam");
+    const isExplicitMarkdown = rawParam.endsWith(".md");
+    const wantsMarkdown = isExplicitMarkdown || prefersMarkdown(c.req.header("accept"));
+    const slug = (isExplicitMarkdown ? rawParam.slice(0, -3) : rawParam).toLowerCase();
     const countyName = slugToCounty(slug);
     const offsetRaw = Number.parseInt(c.req.query("offset") ?? "0", 10);
     const offset = Number.isFinite(offsetRaw) && offsetRaw >= 0 ? offsetRaw : 0;
@@ -713,6 +774,7 @@ export function createWebApp(repo: WebRepository, options: CreateWebAppOptions =
     ]);
 
     if (summary.totals.totalFacilities === 0) {
+      if (wantsMarkdown) return c.text(`County not found: ${countyName}`, 404);
       return c.html(
         <Layout
           title="County Not Found — California RCFE Catalog"
@@ -729,24 +791,52 @@ export function createWebApp(repo: WebRepository, options: CreateWebAppOptions =
     }
 
     c.header("Cache-Control", "public, max-age=300, s-maxage=3600, stale-while-revalidate=86400");
+    c.header("Vary", "Accept");
+    c.header("Link", `<${baseUrl}/county/${slug}.md>; rel="alternate"; type="text/markdown"`);
+
+    if (wantsMarkdown) {
+      c.header("Content-Type", "text/markdown; charset=utf-8");
+      return c.body(renderCountyMarkdown(formatCityDisplayName(countyName), slug, summary, page.hits, baseUrl));
+    }
+
     return c.html(
       <Layout
         title={`${countyName} County RCFEs — California RCFE Catalog`}
         description={`Browse ${summary.totals.licensed} actively licensed RCFEs in ${countyName} County, California with verified CDSS compliance histories and Medi-Cal ALW eligibility.`}
         canonicalUrl={`${baseUrl}/county/${slug}`}
+        markdownAlternateUrl={`${baseUrl}/county/${slug}.md`}
       >
         <CountyDetailPage countyName={countyName} slug={slug} summary={summary} page={page} />
       </Layout>,
     );
   });
 
-  // Homepage & SSR Search Directory (/)
+  // Homepage & SSR Search Directory (/) — supports RFC 8288 Link discovery headers + Accept: text/markdown
   app.get("/", async (c) => {
     const baseUrl = resolveBaseUrl(c.req.url, options.baseUrl);
     const rawQuery = c.req.query();
-    const parsed = SearchQueryParamsSchema.safeParse(rawQuery);
+    const wantsMarkdown = Object.keys(rawQuery).length === 0 && prefersMarkdown(c.req.header("accept"));
 
     const summary = await repo.getCountyCatalogSummary();
+
+    c.header("Vary", "Accept");
+    c.header(
+      "Link",
+      [
+        `<${baseUrl}/.well-known/api-catalog>; rel="api-catalog"`,
+        `<${baseUrl}/.well-known/mcp/server-card.json>; rel="describedby"; type="application/json"`,
+        `<${baseUrl}/openapi.json>; rel="service-desc"; type="application/openapi+json"`,
+        `<${baseUrl}/llms.txt>; rel="alternate"; type="text/markdown"`,
+      ].join(", "),
+    );
+
+    if (wantsMarkdown) {
+      c.header("Cache-Control", "public, max-age=300, s-maxage=3600, stale-while-revalidate=86400");
+      c.header("Content-Type", "text/markdown; charset=utf-8");
+      return c.body(renderLlmsTxt(baseUrl, summary));
+    }
+
+    const parsed = SearchQueryParamsSchema.safeParse(rawQuery);
 
     let params = SearchQueryParamsSchema.parse({ license_status: "Licensed", limit: 20 });
     let validationError: string | undefined;
@@ -782,9 +872,10 @@ export function createWebApp(repo: WebRepository, options: CreateWebAppOptions =
     return c.html(
       <Layout
         title="California RCFE Catalog — Verified CDSS Senior Care Licensing & Compliance"
-        description="Search all 13,362 California Residential Care Facilities for the Elderly with live CDSS citations, PostGIS radius search, and Medi-Cal ALW filters."
+        description={`Search all ${summary.totals.totalFacilities.toLocaleString("en-US")} California Residential Care Facilities for the Elderly with live CDSS citations, PostGIS radius search, and Medi-Cal ALW filters.`}
         canonicalUrl={`${baseUrl}/`}
-        jsonLdBlocks={[buildWebsiteJsonLd(baseUrl)]}
+        markdownAlternateUrl={`${baseUrl}/llms.txt`}
+        jsonLdBlocks={[buildWebsiteJsonLd(baseUrl), buildDatasetJsonLd(baseUrl, summary)]}
         webMcpContracts={webMcpContracts}
       >
         <HomePage summary={summary} page={page} params={params} validationError={validationError} />

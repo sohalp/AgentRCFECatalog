@@ -8,6 +8,8 @@ export interface WorkerEnv {
   PUBLIC_BASE_URL?: string;
   POSTHOG_API_KEY?: string;
   POSTHOG_HOST?: string;
+  MCP_REGISTRY_AUTH_PUBLIC_KEY?: string;
+  INDEXNOW_KEY?: string;
 }
 
 /**
@@ -33,6 +35,8 @@ export default {
       baseUrl: env.PUBLIC_BASE_URL,
       posthogApiKey: env.POSTHOG_API_KEY,
       posthogHost: env.POSTHOG_HOST,
+      mcpRegistryAuth: env.MCP_REGISTRY_AUTH_PUBLIC_KEY,
+      indexNowKey: env.INDEXNOW_KEY,
     });
 
     return app.fetch(request, env, ctx);

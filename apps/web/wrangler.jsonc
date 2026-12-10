@@ -24,7 +24,9 @@
   },
   "vars": {
     "POSTHOG_HOST": "https://us.i.posthog.com",
-    "PUBLIC_BASE_URL": "https://rcfe.seniorshomesafetychecklist.com"
+    "PUBLIC_BASE_URL": "https://rcfe.seniorshomesafetychecklist.com",
+    "MCP_REGISTRY_AUTH_PUBLIC_KEY": "v=MCPv1; k=ed25519; p=ykEsjuQ3Zvwr6noBMHxsv2b1sjGywGtFvJBNSdVY+RQ=",
+    "INDEXNOW_KEY": "e0a4c59ae7d1911a5fd17ccd9406dabd"
   }
   // Set secrets via Wrangler CLI (never commit secrets):
   //   npx wrangler secret put DATABASE_URL

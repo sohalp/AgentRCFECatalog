@@ -197,7 +197,11 @@ function extractJsonLd(html: string): Array<Record<string, unknown>> {
 }
 
 describe("@rcfe/web SSR, Agent Mirrors, OpenAPI 3.1 & Anti-Slop Contracts", () => {
-  const app = createWebApp(createFakeWebRepo(), { baseUrl: "http://localhost:3000" });
+  const app = createWebApp(createFakeWebRepo(), {
+    baseUrl: "http://localhost:3000",
+    mcpRegistryAuth: "v=MCPv1; k=ed25519; p=TEST_PUBLIC_KEY",
+    indexNowKey: "testindexnowkey12345",
+  });
 
   it("renders zero-JS SSR homepage with valid Website JSON-LD, WebMCP contract, and accessible labels", async () => {
     const res = await app.request("http://localhost:3000/");
@@ -217,8 +221,9 @@ describe("@rcfe/web SSR, Agent Mirrors, OpenAPI 3.1 & Anti-Slop Contracts", () =
     }
 
     const jsonLd = extractJsonLd(html);
-    expect(jsonLd).toHaveLength(1);
+    expect(jsonLd).toHaveLength(2);
     expect(jsonLd[0]!["@type"]).toBe("WebSite");
+    expect(jsonLd[1]!["@type"]).toBe("Dataset");
   });
 
   it("renders facility SSR dossier, valid LocalBusiness+FAQPage JSON-LD, and compact Markdown mirror", async () => {
@@ -443,5 +448,63 @@ describe("@rcfe/web SSR, Agent Mirrors, OpenAPI 3.1 & Anti-Slop Contracts", () =
       expect(gLd[0]!["@type"]).toBe("Article");
       expect(gLd[1]!["@type"]).toBe("FAQPage");
     }
+  });
+
+  it("serves RFC 9727 api-catalog, RFC 8288 homepage Link headers, Content-Signal robots.txt, registry-auth, IndexNow key, and city/county/home Markdown mirrors", async () => {
+    // 1. RFC 9727 /.well-known/api-catalog
+    const catRes = await app.request("http://localhost:3000/.well-known/api-catalog");
+    expect(catRes.status).toBe(200);
+    expect(catRes.headers.get("content-type")).toContain("application/linkset+json");
+    expect(catRes.headers.get("access-control-allow-origin")).toBe("*");
+    const cat = (await catRes.json()) as { linkset: Array<{ anchor: string }> };
+    expect(cat.linkset.map((e) => e.anchor)).toEqual([
+      "http://localhost:3000/api/v1/facilities",
+      "http://localhost:3000/mcp",
+    ]);
+
+    // 2. Homepage RFC 8288 Link discovery headers + Accept: text/markdown
+    const homeRes = await app.request("http://localhost:3000/");
+    const linkHeader = homeRes.headers.get("link") ?? "";
+    expect(linkHeader).toContain('rel="api-catalog"');
+    expect(linkHeader).toContain('rel="service-desc"');
+    expect(homeRes.headers.get("vary")).toContain("Accept");
+
+    const homeMdRes = await app.request("http://localhost:3000/", {
+      headers: { Accept: "text/markdown" },
+    });
+    expect(homeMdRes.status).toBe(200);
+    expect(homeMdRes.headers.get("content-type")).toContain("text/markdown");
+    expect(await homeMdRes.text()).toContain("# California RCFE Catalog");
+
+    // 3. City & County Markdown mirrors (.md + Accept: text/markdown)
+    const [cityMdRes, cityNegRes, countyMdRes] = await Promise.all([
+      app.request("http://localhost:3000/city/rocklin.md"),
+      app.request("http://localhost:3000/city/rocklin", { headers: { Accept: "text/markdown" } }),
+      app.request("http://localhost:3000/county/placer.md"),
+    ]);
+    expect(cityMdRes.status).toBe(200);
+    expect(cityMdRes.headers.get("content-type")).toContain("text/markdown");
+    expect(await cityMdRes.text()).toContain("# Rocklin, CA");
+    expect(cityNegRes.status).toBe(200);
+    expect(cityNegRes.headers.get("content-type")).toContain("text/markdown");
+    expect(countyMdRes.status).toBe(200);
+    expect(await countyMdRes.text()).toContain("# Placer County, CA");
+
+    // 4. Official MCP Registry HTTP verification & IndexNow key file
+    const authRes = await app.request("http://localhost:3000/.well-known/mcp-registry-auth");
+    expect(authRes.status).toBe(200);
+    expect(authRes.headers.get("content-type")).toContain("text/plain");
+    expect(await authRes.text()).toBe("v=MCPv1; k=ed25519; p=TEST_PUBLIC_KEY");
+
+    const idxRes = await app.request("http://localhost:3000/testindexnowkey12345.txt");
+    expect(idxRes.status).toBe(200);
+    expect(await idxRes.text()).toBe("testindexnowkey12345");
+
+    // 5. robots.txt Content-Signal & expanded 2026 AI crawlers
+    const robotsText = await (await app.request("http://localhost:3000/robots.txt")).text();
+    expect(robotsText).toContain("Content-Signal: search=yes, ai-input=yes, ai-train=yes");
+    expect(robotsText).toContain("GPTBot");
+    expect(robotsText).toContain("Google-Extended");
+    expect(robotsText).toContain("DuckAssistBot");
   });
 });

@@ -6,20 +6,23 @@
 
 ---
 
-## 1. Current Status — PERMANENTLY LIVE (v0.3.0) AT \$0/MONTH
+## 1. Current Status — PERMANENTLY LIVE (v0.4.0) & IN OFFICIAL MCP REGISTRY AT \$0/MONTH
 
-Phase 1 (Data Engine), Phase 2 (`apps/mcp` + `apps/web`), **permanent \$0 cloud production**, and **Agent Discovery / AEO Optimization (v0.3.0)** are live and verified:
+Phase 1 (Data Engine), Phase 2 (`apps/mcp` + `apps/web`), **permanent \$0 cloud production**, and **Agent Discovery & Indexing Boost (v0.4.0)** are live and verified:
 
 - **Live Production URL (Unified Web + REST API + Remote MCP):** https://rcfe.seniorshomesafetychecklist.com
-  - Directory & Search: https://rcfe.seniorshomesafetychecklist.com/
-  - All 534 California Cities: https://rcfe.seniorshomesafetychecklist.com/cities (e.g. `/city/rocklin`)
+  - Directory & Search (`WebSite` + `Dataset` JSON-LD + RFC 8288 `Link` headers): https://rcfe.seniorshomesafetychecklist.com/
+  - All 534 California Cities (+ `.md` mirrors): https://rcfe.seniorshomesafetychecklist.com/cities (e.g. `/city/rocklin`, `/city/rocklin.md`)
   - 3 Live-Data Regulatory Guides (+ `.md` mirrors): https://rcfe.seniorshomesafetychecklist.com/guides
-  - Remote MCP Server (Streamable HTTP): https://rcfe.seniorshomesafetychecklist.com/mcp
+  - Remote MCP Server (Streamable HTTP, 4 tools + 2 resources + 3 prompts + `canonical_url` citations): https://rcfe.seniorshomesafetychecklist.com/mcp
+  - Official MCP Registry Listing: `com.seniorshomesafetychecklist.rcfe/california-rcfe-catalog@0.4.0` (`status: "active"` at https://registry.modelcontextprotocol.io/v0/servers?search=california-rcfe-catalog)
   - MCP Server Card (SEP-2127): https://rcfe.seniorshomesafetychecklist.com/.well-known/mcp/server-card.json (and `/.well-known/mcp.json`)
+  - RFC 9727 API Catalog: https://rcfe.seniorshomesafetychecklist.com/.well-known/api-catalog
   - Agent Readability Index: https://rcfe.seniorshomesafetychecklist.com/llms.txt
   - OpenAPI 3.1 Spec: https://rcfe.seniorshomesafetychecklist.com/openapi.json
   - XML Sitemap Index (Core + 58 Counties + 534 Cities + 7 Facility Shards): https://rcfe.seniorshomesafetychecklist.com/sitemap.xml
-  - Health Check: https://rcfe.seniorshomesafetychecklist.com/health (`version: "0.3.0"`)
+  - IndexNow Instant Indexing (Bing & ChatGPT Search): **1,094** priority URLs pushed (`HTTP 200 OK`) + automated daily delta pings in `.github/workflows/daily-sync.yml`
+  - Health Check: https://rcfe.seniorshomesafetychecklist.com/health (`version: "0.4.0"`)
 - **Cloud Database (Neon Free PostGIS):** Project `ancient-hat-91330618` (org `org-falling-firefly-87786274`, branch `production`, currently `13,364` CA facilities synced daily) — https://console.neon.tech/app/projects/ancient-hat-91330618/
 - **GitHub & Daily Cloud Sync:** https://github.com/sohalp/AgentRCFECatalog (`DATABASE_URL` Actions secret configured; `.github/workflows/daily-sync.yml` runs daily at `13:00 UTC`; repo description, homepage, and 9 discovery topics configured)
 - **Analytics (PostHog Free Tier — US Cloud):** Active (`analytics_enabled: true` on Worker; tracks `mcp_initialize`, `mcp_tool_called`, `facility_viewed`, `directory_searched`, `city_viewed`, and `guide_viewed` with privacy-safe daily-salted SHA-256 `anon_*` IDs)
@@ -56,9 +59,9 @@ Phase 1 (Data Engine), Phase 2 (`apps/mcp` + `apps/web`), **permanent \$0 cloud 
   - Privacy-safe PostHog analytics (`apps/web/src/analytics/posthog.ts`) attached to `ctx.waitUntil()` with daily-salted SHA-256 `anon_*` distinct IDs and AI agent family classification
   - Step-by-step launch guide in `docs/operations/go-live-checklist.md`
 - **Verification:**
-  - `npm run build`, `npm run typecheck`, and `npm test` (**21/21** Vitest tests) passing
-  - Live Web + Unified MCP + Agent Discovery eval suite (`npm run web:eval`) passing **8/8** against live Neon (`13,364` facilities, `534` CA cities, `82.7%` Markdown byte savings)
-  - Wrangler Worker deployed live (`v0.3.0`, `310.06 KiB` gzipped, `69 ms` startup) and verified end-to-end over HTTPS
+  - `npm run build`, `npm run typecheck`, and `npm test` (**24/24** Vitest tests) passing
+  - Live Web + Unified MCP + Agent Discovery Boost eval suite (`npm run web:eval`) passing **9/9** against live Neon (`13,364` facilities, `534` CA cities, `82.7%` Markdown byte savings)
+  - Wrangler Worker deployed live (`v0.4.0`, `312.71 KiB` gzipped) at `https://rcfe.seniorshomesafetychecklist.com`, Official MCP Registry published (`active`), and IndexNow bootstrap push verified (`1,094` URLs, `HTTP 200 OK`)
 
 ---
 
