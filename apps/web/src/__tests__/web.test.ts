@@ -383,7 +383,7 @@ describe("@rcfe/web SSR, Agent Mirrors, OpenAPI 3.1 & Anti-Slop Contracts", () =
         remotes: Array<{ type: string; url: string }>;
       };
       expect(card.$schema).toContain("server-card.schema.json");
-      expect(card.name).toBe("dev.workers.paulsohal/california-rcfe-catalog");
+      expect(card.name).toBe("com.seniorshomesafetychecklist.rcfe/california-rcfe-catalog");
       expect(card.remotes[0]).toMatchObject({
         type: "streamable-http",
         url: "http://localhost:3000/mcp",

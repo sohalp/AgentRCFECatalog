@@ -10,7 +10,7 @@ You do **not** need your Mac turned on for this to stay online or stay up to dat
 
 | Piece | Service | What It Does | Link / Location | Cost |
 | --- | --- | --- | --- | --- |
-| **Live Website & Remote MCP** | **Cloudflare Workers** | Serves the human web directory, Markdown mirrors, REST API, sitemaps, AND the Remote MCP server from one global edge URL. | https://california-rcfe-catalog.paulsohal.workers.dev | \$0/mo |
+| **Live Website & Remote MCP** | **Cloudflare Workers** | Serves the human web directory, Markdown mirrors, REST API, sitemaps, AND the Remote MCP server from one global edge URL. | https://rcfe.seniorshomesafetychecklist.com | \$0/mo |
 | **Cloud Database** | **Neon (PostgreSQL + PostGIS)** | Stores all `13,364` facilities, `101k+` visits, `60k+` Title 22 citations, `27k+` complaints, `1,083` Medi-Cal ALW matches, and `13,037` PostGIS map coordinates. | [Neon Console (`ancient-hat-91330618`)](https://console.neon.tech/app/projects/ancient-hat-91330618/) | \$0/mo |
 | **Daily Auto-Updater** | **GitHub Actions** | Wakes up every morning at `13:00 UTC` (~5–6 AM Pacific), downloads fresh CDSS & DHCS files, diffs changes, and geocodes any brand-new addresses into Neon. | [GitHub Repo & Actions](https://github.com/sohalp/AgentRCFECatalog) | \$0/mo |
 | **Usage Analytics** | **PostHog (US Cloud)** | Tracks which AI assistants (Claude, ChatGPT, Perplexity), counties, and specific facilities get queried most (privacy-safe hashed IDs, zero PII). | https://us.posthog.com | \$0/mo |
@@ -24,7 +24,7 @@ You do **not** need your Mac turned on for this to stay online or stay up to dat
 flowchart LR
     CA["California Public Data ($0)\nCDSS CSV + DHCS ALW + US Census"] --> GHA["GitHub Actions\nDaily Sync (13:00 UTC)"]
     GHA --> DB[("Neon PostGIS\n13,364 CA RCFEs")]
-    DB --> Worker["Cloudflare Worker (apps/web)\ncalifornia-rcfe-catalog.paulsohal.workers.dev"]
+    DB --> Worker["Cloudflare Worker (apps/web)\nrcfe.seniorshomesafetychecklist.com"]
     Worker --> Humans["Families & Search Engines\n/, /cities, /guides, /facility/:id, /sitemap.xml"]
     Worker --> Agents["AI Assistants (Claude / ChatGPT / Bots)\n/mcp, /.well-known/mcp/server-card.json, Accept: text/markdown, /llms.txt"]
     Worker -. "async waitUntil()" .-> PH["PostHog Analytics\nDemand & Top Facilities"]
@@ -34,30 +34,30 @@ flowchart LR
 
 ## 3. Your Important Live URLs
 
-- **Human Web Directory & Search:** https://california-rcfe-catalog.paulsohal.workers.dev/
-- **All 534 California City Pages:** https://california-rcfe-catalog.paulsohal.workers.dev/cities (e.g., [/city/rocklin](https://california-rcfe-catalog.paulsohal.workers.dev/city/rocklin))
-- **3 Live-Data California Regulatory Guides (+ `.md` mirrors):** https://california-rcfe-catalog.paulsohal.workers.dev/guides
-- **Remote MCP Server (for Claude.ai / ChatGPT):** https://california-rcfe-catalog.paulsohal.workers.dev/mcp
-- **MCP Server Card (SEP-2127 Auto-Discovery):** https://california-rcfe-catalog.paulsohal.workers.dev/.well-known/mcp/server-card.json
-- **Example Facility Dossier (Human / `Accept: text/markdown`):** https://california-rcfe-catalog.paulsohal.workers.dev/facility/312700311
-- **Example Facility Mirror (AI Markdown, 82.7% smaller):** https://california-rcfe-catalog.paulsohal.workers.dev/facility/312700311.md
-- **AI Readability Index (`/llms.txt`):** https://california-rcfe-catalog.paulsohal.workers.dev/llms.txt
-- **OpenAPI 3.1 REST Spec:** https://california-rcfe-catalog.paulsohal.workers.dev/openapi.json
-- **XML Sitemap Index (Core + 58 Counties + 534 Cities + 7 Facility Shards):** https://california-rcfe-catalog.paulsohal.workers.dev/sitemap.xml
-- **Health Check:** https://california-rcfe-catalog.paulsohal.workers.dev/health
+- **Human Web Directory & Search:** https://rcfe.seniorshomesafetychecklist.com/
+- **All 534 California City Pages:** https://rcfe.seniorshomesafetychecklist.com/cities (e.g., [/city/rocklin](https://rcfe.seniorshomesafetychecklist.com/city/rocklin))
+- **3 Live-Data California Regulatory Guides (+ `.md` mirrors):** https://rcfe.seniorshomesafetychecklist.com/guides
+- **Remote MCP Server (for Claude.ai / ChatGPT):** https://rcfe.seniorshomesafetychecklist.com/mcp
+- **MCP Server Card (SEP-2127 Auto-Discovery):** https://rcfe.seniorshomesafetychecklist.com/.well-known/mcp/server-card.json
+- **Example Facility Dossier (Human / `Accept: text/markdown`):** https://rcfe.seniorshomesafetychecklist.com/facility/312700311
+- **Example Facility Mirror (AI Markdown, 82.7% smaller):** https://rcfe.seniorshomesafetychecklist.com/facility/312700311.md
+- **AI Readability Index (`/llms.txt`):** https://rcfe.seniorshomesafetychecklist.com/llms.txt
+- **OpenAPI 3.1 REST Spec:** https://rcfe.seniorshomesafetychecklist.com/openapi.json
+- **XML Sitemap Index (Core + 58 Counties + 534 Cities + 7 Facility Shards):** https://rcfe.seniorshomesafetychecklist.com/sitemap.xml
+- **Health Check:** https://rcfe.seniorshomesafetychecklist.com/health
 
 ---
 
 ## 4. Everyday Owner Playbook (Only the Commands You Actually Need)
 
 ### Check That Everything Is Healthy
-1. Open https://california-rcfe-catalog.paulsohal.workers.dev/health — should return `"status": "ok"` and `"analytics_enabled": true`.
+1. Open https://rcfe.seniorshomesafetychecklist.com/health — should return `"status": "ok"` and `"analytics_enabled": true`.
 2. Check **GitHub → Actions → Daily California RCFE Data Sync** to confirm daily cloud syncs are green.
 3. Check **PostHog → Activity / Insights** to see `mcp_tool_called`, `facility_viewed`, and `directory_searched` events rolling in.
 
 ### Connect to Claude.ai (Web or Mobile App)
 1. In Claude, go to **Settings → Connectors → Add custom connector**.
-2. Paste `https://california-rcfe-catalog.paulsohal.workers.dev/mcp` (leave OAuth blank).
+2. Paste `https://rcfe.seniorshomesafetychecklist.com/mcp` (leave OAuth blank).
 3. Ask questions like:
    - *"Find licensed 6-bed senior care homes within 10 miles of Rocklin, CA with zero Type A citations."*
    - *"Which licensed facilities in Sacramento County accept Medi-Cal ALW? Compare the top 3."*

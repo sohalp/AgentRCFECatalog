@@ -7,7 +7,7 @@ export function buildMcpServerCard(baseUrl: string): Record<string, unknown> {
   const cleanBase = baseUrl.replace(/\/+$/, "");
   return {
     $schema: "https://static.modelcontextprotocol.io/schemas/v1/server-card.schema.json",
-    name: "dev.workers.paulsohal/california-rcfe-catalog",
+    name: "com.seniorshomesafetychecklist.rcfe/california-rcfe-catalog",
     title: "California RCFE Catalog",
     version: "0.2.0",
     description:
@@ -25,7 +25,7 @@ export function buildMcpServerCard(baseUrl: string): Record<string, unknown> {
       },
     ],
     _meta: {
-      "dev.workers.paulsohal/discovery": {
+      "com.seniorshomesafetychecklist.rcfe/discovery": {
         llmsTxt: `${cleanBase}/llms.txt`,
         openApi: `${cleanBase}/openapi.json`,
         sitemap: `${cleanBase}/sitemap.xml`,

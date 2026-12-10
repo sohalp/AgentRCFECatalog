@@ -391,7 +391,7 @@ async function main(): Promise<void> {
         assert.equal(cardRes.status, 200);
         assert.equal(cardAliasRes.status, 200);
         const card = (await cardRes.json()) as any;
-        assert.equal(card.name, "dev.workers.paulsohal/california-rcfe-catalog");
+        assert.equal(card.name, "com.seniorshomesafetychecklist.rcfe/california-rcfe-catalog");
         assert.equal(card.remotes?.[0]?.type, "streamable-http");
         assert.ok(String(card.remotes?.[0]?.url).endsWith("/mcp"));
 

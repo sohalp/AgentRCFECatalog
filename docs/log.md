@@ -13,7 +13,7 @@ Chronological log of structural additions, updates, and attestations to the Agen
 
 ## 2026-12-10
 
-- **Shipped & Verified** Agent Discovery, AEO & Traffic Optimization (`v0.3.0`) live on Cloudflare Workers (`https://california-rcfe-catalog.paulsohal.workers.dev`, `310.06 KiB` gzipped):
+- **Shipped & Verified** Agent Discovery, AEO & Traffic Optimization (`v0.3.0`) live on Cloudflare Workers at custom domain `https://rcfe.seniorshomesafetychecklist.com` (`workers_dev: false`, `310.06 KiB` gzipped):
   - Added **534 California City Landing Pages** (`/cities`, `/city/:slug`) + `/sitemaps/cities.xml` with `CollectionPage` + `FAQPage` JSON-LD.
   - Added **3 Live-Data California Regulatory Guides** (`/guides`, `/guides/:slug`, `.md` mirrors, `Article` + `FAQPage` JSON-LD).
   - Added **SEP-2127 MCP Server Card** (`/.well-known/mcp/server-card.json` & `/.well-known/mcp.json`) and **HTTP `Accept: text/markdown` content negotiation** (`Vary: Accept`, `Link` alternate header) on facility and guide routes.
