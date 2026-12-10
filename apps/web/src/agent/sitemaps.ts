@@ -1,3 +1,4 @@
+import type { CityDirectoryRow } from "@rcfe/db/queries";
 import type { CountyDirectoryEntry } from "../repository.js";
 
 function escapeXml(value: string): string {
@@ -38,6 +39,7 @@ export function renderSitemapIndex(baseUrl: string, facilityPageCount: number): 
   const entries = [
     `${baseUrl}/sitemaps/core.xml`,
     `${baseUrl}/sitemaps/counties.xml`,
+    `${baseUrl}/sitemaps/cities.xml`,
     ...Array.from(
       { length: Math.max(facilityPageCount, 1) },
       (_, i) => `${baseUrl}/sitemaps/facilities/${i + 1}.xml`,
@@ -58,10 +60,16 @@ ${body}
 export function renderCoreSitemap(baseUrl: string): string {
   const urls = [
     { loc: `${baseUrl}/`, changefreq: "daily", priority: "1.0" },
+    { loc: `${baseUrl}/cities`, changefreq: "daily", priority: "0.9" },
     { loc: `${baseUrl}/counties`, changefreq: "weekly", priority: "0.9" },
+    { loc: `${baseUrl}/guides`, changefreq: "weekly", priority: "0.9" },
+    { loc: `${baseUrl}/guides/type-a-vs-type-b-citations`, changefreq: "weekly", priority: "0.85" },
+    { loc: `${baseUrl}/guides/medi-cal-assisted-living-waiver-alw`, changefreq: "weekly", priority: "0.85" },
+    { loc: `${baseUrl}/guides/board-and-care-vs-assisted-living-california`, changefreq: "weekly", priority: "0.85" },
     { loc: `${baseUrl}/llms.txt`, changefreq: "daily", priority: "0.8" },
     { loc: `${baseUrl}/llms-full.txt`, changefreq: "daily", priority: "0.8" },
     { loc: `${baseUrl}/openapi.json`, changefreq: "weekly", priority: "0.7" },
+    { loc: `${baseUrl}/.well-known/mcp/server-card.json`, changefreq: "weekly", priority: "0.7" },
   ];
 
   const body = urls
@@ -83,6 +91,21 @@ export function renderCountiesSitemap(baseUrl: string, counties: CountyDirectory
     .map(
       (c) =>
         `  <url><loc>${escapeXml(`${baseUrl}/county/${c.slug}`)}</loc><changefreq>daily</changefreq><priority>0.8</priority></url>`,
+    )
+    .join("\n");
+
+  return `<?xml version="1.0" encoding="UTF-8"?>
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+${body}
+</urlset>
+`;
+}
+
+export function renderCitiesSitemap(baseUrl: string, cities: CityDirectoryRow[]): string {
+  const body = cities
+    .map(
+      (c) =>
+        `  <url><loc>${escapeXml(`${baseUrl}/city/${c.slug}`)}</loc><changefreq>daily</changefreq><priority>0.85</priority></url>`,
     )
     .join("\n");
 

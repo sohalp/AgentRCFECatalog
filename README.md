@@ -25,8 +25,8 @@ flowchart LR
     CA["California Public Data ($0)\nCDSS CSV + DHCS ALW + US Census"] --> GHA["GitHub Actions\nDaily Sync (13:00 UTC)"]
     GHA --> DB[("Neon PostGIS\n13,364 CA RCFEs")]
     DB --> Worker["Cloudflare Worker (apps/web)\ncalifornia-rcfe-catalog.paulsohal.workers.dev"]
-    Worker --> Humans["Families & Search Engines\n/, /facility/:id, /counties, /sitemap.xml"]
-    Worker --> Agents["AI Assistants (Claude / ChatGPT / Bots)\n/mcp, /facility/:id.md, /llms.txt, /api/v1/*"]
+    Worker --> Humans["Families & Search Engines\n/, /cities, /guides, /facility/:id, /sitemap.xml"]
+    Worker --> Agents["AI Assistants (Claude / ChatGPT / Bots)\n/mcp, /.well-known/mcp/server-card.json, Accept: text/markdown, /llms.txt"]
     Worker -. "async waitUntil()" .-> PH["PostHog Analytics\nDemand & Top Facilities"]
 ```
 
@@ -35,12 +35,15 @@ flowchart LR
 ## 3. Your Important Live URLs
 
 - **Human Web Directory & Search:** https://california-rcfe-catalog.paulsohal.workers.dev/
+- **All 534 California City Pages:** https://california-rcfe-catalog.paulsohal.workers.dev/cities (e.g., [/city/rocklin](https://california-rcfe-catalog.paulsohal.workers.dev/city/rocklin))
+- **3 Live-Data California Regulatory Guides (+ `.md` mirrors):** https://california-rcfe-catalog.paulsohal.workers.dev/guides
 - **Remote MCP Server (for Claude.ai / ChatGPT):** https://california-rcfe-catalog.paulsohal.workers.dev/mcp
-- **Example Facility Dossier (Human):** https://california-rcfe-catalog.paulsohal.workers.dev/facility/312700311
-- **Example Facility Mirror (AI Markdown, 82.8% smaller):** https://california-rcfe-catalog.paulsohal.workers.dev/facility/312700311.md
+- **MCP Server Card (SEP-2127 Auto-Discovery):** https://california-rcfe-catalog.paulsohal.workers.dev/.well-known/mcp/server-card.json
+- **Example Facility Dossier (Human / `Accept: text/markdown`):** https://california-rcfe-catalog.paulsohal.workers.dev/facility/312700311
+- **Example Facility Mirror (AI Markdown, 82.7% smaller):** https://california-rcfe-catalog.paulsohal.workers.dev/facility/312700311.md
 - **AI Readability Index (`/llms.txt`):** https://california-rcfe-catalog.paulsohal.workers.dev/llms.txt
 - **OpenAPI 3.1 REST Spec:** https://california-rcfe-catalog.paulsohal.workers.dev/openapi.json
-- **XML Sitemap Index (for Google & Bing):** https://california-rcfe-catalog.paulsohal.workers.dev/sitemap.xml
+- **XML Sitemap Index (Core + 58 Counties + 534 Cities + 7 Facility Shards):** https://california-rcfe-catalog.paulsohal.workers.dev/sitemap.xml
 - **Health Check:** https://california-rcfe-catalog.paulsohal.workers.dev/health
 
 ---
@@ -68,10 +71,10 @@ cd /Users/luna/Dev/AgentRCFECatalog
 npm run web:dev
 # Open http://127.0.0.1:3000
 
-# Run all automated unit & protocol tests (20 tests)
+# Run all automated unit & protocol tests (21 tests)
 npm test
 
-# Run the live 7-dimension quality & anti-slop eval suite
+# Run the live 8-dimension quality, AEO & anti-slop eval suite
 npm run web:eval
 
 # Run a manual data sync immediately (bypassing local cache)
@@ -119,7 +122,7 @@ AgentRCFECatalog/
 ## 6. What's Done vs. What's Waiting (Product Roadmap)
 
 - **Phase 1 — Data & Compliance Engine:** **Done & Running Daily** (`13,364` facilities, `13,037` geocoded, deterministic Title 22 notes, DHCS ALW matching, change-event auditing).
-- **Phase 2 — Multi-Protocol Agent & Web Stack:** **Done & Live in Production** (SSR web directory, JSON-LD, `.md` mirrors, `/llms.txt`, OpenAPI 3.1, WebMCP, Remote `/mcp`, PostHog analytics, sitemaps, `7/7` evals).
+- **Phase 2 — Multi-Protocol Agent & Web Stack + AEO:** **Done & Live in Production (v0.3.0)** (SSR web directory, 534 city pages, 3 live-data regulatory guides, JSON-LD, `.md` mirrors + `Accept: text/markdown` negotiation, `/llms.txt`, SEP-2127 MCP Server Card, OpenAPI 3.1, WebMCP, Remote `/mcp`, PostHog analytics, sitemaps, `8/8` evals).
 - **Phase 3 — Owner Claim Portal, Live Bed Openings & Reviews:** **Intentionally Paused Until Traction** — wait for PostHog to show which counties and facilities families & AI assistants query most, then build owner claiming targeted directly at that proven demand.
 - **Phase 4 — Monetization (Compliant Tours, Operator SaaS, B2B API):** **Future** (all California H&S Code § 1569.47 & Medi-Cal ALW zero-fee guardrails are already encoded in `can_route_paid_leads`).
 
@@ -135,3 +138,4 @@ Start at [`docs/index.md`](./docs/index.md) for the full structured documentatio
 - [MCP Server Reference](./docs/data/mcp-server.md)
 - [Web Directory, REST API & Evals](./docs/data/web-and-api.md)
 - [Zero-Cost Production Go-Live Checklist](./docs/operations/go-live-checklist.md)
+- [Agent Distribution & Traffic Playbook](./docs/operations/agent-distribution-kit.md)

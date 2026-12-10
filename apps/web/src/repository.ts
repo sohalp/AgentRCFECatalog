@@ -2,10 +2,14 @@ import {
   compareFacilities,
   countAllFacilities,
   getCanonicalFacilityByNumber,
+  getCityCatalogSummaryBySlug,
   getCountyCatalogSummary,
   getDetailedFacilityProfile,
+  listActiveCities,
   listFacilitySitemapPage,
   searchFacilitiesPage,
+  type CityCatalogSummary,
+  type CityDirectoryRow,
   type CountyCatalogSummary,
   type DetailedFacilityProfile,
   type FacilityComparisonResult,
@@ -32,6 +36,8 @@ export interface WebRepository {
   compareFacilities(ids: ReadonlyArray<string>): Promise<FacilityComparisonResult>;
   getCountyCatalogSummary(county?: string): Promise<CountyCatalogSummary>;
   listTopCounties(limit?: number): Promise<CountyDirectoryEntry[]>;
+  listActiveCities(limit?: number): Promise<CityDirectoryRow[]>;
+  getCityCatalogSummaryBySlug(slug: string): Promise<CityCatalogSummary | null>;
   countAllFacilities(): Promise<number>;
   listFacilitySitemapPage(
     pageIndex: number,
@@ -47,6 +53,13 @@ export function slugToCounty(slug: string): string {
   return slug.trim().replace(/-/g, " ").toUpperCase();
 }
 
+export function formatCityDisplayName(upperCity: string): string {
+  return upperCity
+    .trim()
+    .toLowerCase()
+    .replace(/\b([a-z])/g, (m) => m.toUpperCase());
+}
+
 export function createPostgresWebRepository(db: QueryDbClient): WebRepository {
   return {
     searchFacilitiesPage: (filter) => searchFacilitiesPage(db, filter),
@@ -54,6 +67,8 @@ export function createPostgresWebRepository(db: QueryDbClient): WebRepository {
     getDetailedFacilityProfile: (id) => getDetailedFacilityProfile(db, id),
     compareFacilities: (ids) => compareFacilities(db, ids),
     getCountyCatalogSummary: (county) => getCountyCatalogSummary(db, county),
+    listActiveCities: (limit = 1000) => listActiveCities(db, limit),
+    getCityCatalogSummaryBySlug: (slug) => getCityCatalogSummaryBySlug(db, slug),
     countAllFacilities: () => countAllFacilities(db),
     listFacilitySitemapPage: (pageIndex, pageSize = 2000) =>
       listFacilitySitemapPage(db, pageIndex, pageSize),

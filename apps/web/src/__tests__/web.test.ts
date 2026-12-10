@@ -134,6 +134,50 @@ function createFakeWebRepo(): WebRepository {
         { county: "SACRAMENTO", slug: "sacramento", total: 1121, licensed: 700, alwLicensed: 77 },
       ];
     },
+    async listActiveCities() {
+      return [
+        {
+          city: "ROCKLIN",
+          slug: "rocklin",
+          primaryCounty: "PLACER",
+          total: 42,
+          licensed: 30,
+          smallBoardAndCareLicensed: 26,
+          alwLicensed: 0,
+        },
+        {
+          city: "SACRAMENTO",
+          slug: "sacramento",
+          primaryCounty: "SACRAMENTO",
+          total: 520,
+          licensed: 350,
+          smallBoardAndCareLicensed: 310,
+          alwLicensed: 45,
+        },
+      ];
+    },
+    async getCityCatalogSummaryBySlug(slug) {
+      if (slug !== "rocklin") return null;
+      return {
+        city: "ROCKLIN",
+        slug: "rocklin",
+        primaryCounty: "PLACER",
+        totals: {
+          totalFacilities: 42,
+          licensed: 30,
+          probation: 0,
+          pending: 2,
+          closed: 10,
+          smallBoardAndCareLicensed: 26,
+          assistedLivingLicensed: 4,
+          ccrcLicensed: 0,
+          alwLicensed: 0,
+          zeroTypeALicensed: 29,
+          geocoded: 41,
+        },
+        lastSuccessfulSyncAt: "2026-12-09T14:00:11.743Z",
+      };
+    },
     async countAllFacilities() {
       return 3;
     },
@@ -323,5 +367,81 @@ describe("@rcfe/web SSR, Agent Mirrors, OpenAPI 3.1 & Anti-Slop Contracts", () =
     expect(ev.distinct_id).not.toContain("203.0.113.42");
     expect(ev.properties["ai_agent_family"]).toBe("claude");
     expect(ev.properties["tool_name"]).toBe("get_california_rcfe_stats");
+  });
+
+  it("serves SEP-2127 MCP Server Cards, city pages, 3 regulatory guides (+ .md), city sitemap, and Accept: text/markdown negotiation", async () => {
+    // 1. MCP Server Cards at both well-known paths
+    for (const cardPath of ["/.well-known/mcp/server-card.json", "/.well-known/mcp.json"]) {
+      const cardRes = await app.request(`http://localhost:3000${cardPath}`);
+      expect(cardRes.status).toBe(200);
+      expect(cardRes.headers.get("access-control-allow-origin")).toBe("*");
+      const card = (await cardRes.json()) as {
+        $schema: string;
+        name: string;
+        version: string;
+        description: string;
+        remotes: Array<{ type: string; url: string }>;
+      };
+      expect(card.$schema).toContain("server-card.schema.json");
+      expect(card.name).toBe("dev.workers.paulsohal/california-rcfe-catalog");
+      expect(card.remotes[0]).toMatchObject({
+        type: "streamable-http",
+        url: "http://localhost:3000/mcp",
+      });
+    }
+
+    // 2. Accept: text/markdown content negotiation + Link/Vary headers on /facility/:id
+    const htmlFacRes = await app.request("http://localhost:3000/facility/312700311", {
+      headers: { Accept: "text/html,application/xhtml+xml,*/*;q=0.8" },
+    });
+    expect(htmlFacRes.headers.get("content-type")).toContain("text/html");
+    expect(htmlFacRes.headers.get("vary")).toContain("Accept");
+    expect(htmlFacRes.headers.get("link")).toContain('rel="alternate"; type="text/markdown"');
+
+    const mdNegRes = await app.request("http://localhost:3000/facility/312700311", {
+      headers: { Accept: "text/markdown" },
+    });
+    expect(mdNegRes.status).toBe(200);
+    expect(mdNegRes.headers.get("content-type")).toContain("text/markdown");
+    expect(await mdNegRes.text()).toContain("# ABOUTLIFE CARE FACILITY");
+
+    // 3. City pages + city XML sitemap
+    const citiesRes = await app.request("http://localhost:3000/cities");
+    expect(citiesRes.status).toBe(200);
+    expect(await citiesRes.text()).toContain("/city/rocklin");
+
+    const rocklinRes = await app.request("http://localhost:3000/city/rocklin");
+    expect(rocklinRes.status).toBe(200);
+    const rocklinHtml = await rocklinRes.text();
+    expect(rocklinHtml).toContain("Rocklin, CA Senior Care");
+    const rocklinLd = extractJsonLd(rocklinHtml);
+    expect(rocklinLd).toHaveLength(2);
+    expect(rocklinLd[0]!["@type"]).toBe("CollectionPage");
+    expect(rocklinLd[1]!["@type"]).toBe("FAQPage");
+
+    const citiesSmRes = await app.request("http://localhost:3000/sitemaps/cities.xml");
+    expect(citiesSmRes.status).toBe(200);
+    expect(await citiesSmRes.text()).toContain("http://localhost:3000/city/rocklin");
+
+    // 4. All 3 Regulatory Guides + Markdown mirrors + Article/FAQPage JSON-LD
+    const guidesIdx = await app.request("http://localhost:3000/guides");
+    expect(guidesIdx.status).toBe(200);
+    for (const slug of [
+      "type-a-vs-type-b-citations",
+      "medi-cal-assisted-living-waiver-alw",
+      "board-and-care-vs-assisted-living-california",
+    ]) {
+      const [gHtmlRes, gMdRes] = await Promise.all([
+        app.request(`http://localhost:3000/guides/${slug}`),
+        app.request(`http://localhost:3000/guides/${slug}.md`),
+      ]);
+      expect(gHtmlRes.status).toBe(200);
+      expect(gMdRes.status).toBe(200);
+      expect(gMdRes.headers.get("content-type")).toContain("text/markdown");
+      const gHtml = await gHtmlRes.text();
+      const gLd = extractJsonLd(gHtml);
+      expect(gLd[0]!["@type"]).toBe("Article");
+      expect(gLd[1]!["@type"]).toBe("FAQPage");
+    }
   });
 });

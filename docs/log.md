@@ -10,3 +10,12 @@ Chronological log of structural additions, updates, and attestations to the Agen
 - **Added** Phase 2A MCP server reference ([California RCFE MCP Server](./data/mcp-server.md)) after verifying all 4 read-only MCP tools and 2 resources across 5 live Golden Scenarios over both `stdio` and Streamable HTTP transports.
 - **Added** Phase 2B web directory, REST API, and eval suite reference ([California RCFE Web Directory & REST API](./data/web-and-api.md)) after passing all `19/19` Vitest tests and `6/6` live Phase 2B evals (`82.8%` Markdown token savings, `2–63ms` warm latency, `0` AI-slop tokens).
 - **Prepared** \$0 cloud production deployment: unified `POST /mcp` into `apps/web`, added Neon HTTP Drizzle driver (`@rcfe/db/neon`), privacy-safe PostHog analytics (`ctx.waitUntil()`), `robots.txt`, paginated XML sitemaps, `wrangler.jsonc` (`301 KiB` gzipped dry-run), expanded evals (`7/7`), and added [Zero-Cost Production Go-Live Checklist](./operations/go-live-checklist.md).
+
+## 2026-12-10
+
+- **Shipped & Verified** Agent Discovery, AEO & Traffic Optimization (`v0.3.0`) live on Cloudflare Workers (`https://california-rcfe-catalog.paulsohal.workers.dev`, `310.06 KiB` gzipped):
+  - Added **534 California City Landing Pages** (`/cities`, `/city/:slug`) + `/sitemaps/cities.xml` with `CollectionPage` + `FAQPage` JSON-LD.
+  - Added **3 Live-Data California Regulatory Guides** (`/guides`, `/guides/:slug`, `.md` mirrors, `Article` + `FAQPage` JSON-LD).
+  - Added **SEP-2127 MCP Server Card** (`/.well-known/mcp/server-card.json` & `/.well-known/mcp.json`) and **HTTP `Accept: text/markdown` content negotiation** (`Vary: Accept`, `Link` alternate header) on facility and guide routes.
+  - Expanded automated verification to **21/21 Vitest tests** and **8/8 live evals** against Neon (`13,364` live California RCFEs).
+  - Optimized GitHub repository SEO metadata (`sohalp/AgentRCFECatalog`) and added [Agent Distribution & Traffic Playbook](./operations/agent-distribution-kit.md).

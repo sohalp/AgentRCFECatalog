@@ -52,10 +52,10 @@ export function Layout(props: PropsWithChildren<LayoutProps>) {
               <span class="brand-sub">Verified CDSS Licensing, Title 22 Compliance &amp; Medi-Cal ALW Records</span>
             </a>
             <nav class="site-nav" aria-label="Primary navigation">
-              <a href="/">Search Directory</a>
-              <a href="/county/placer">Placer County</a>
-              <a href="/county/sacramento">Sacramento County</a>
-              <a href="/counties">All 58 Counties</a>
+              <a href="/">Search</a>
+              <a href="/cities">Cities</a>
+              <a href="/counties">Counties</a>
+              <a href="/guides">Guides</a>
               <a href="/llms.txt">llms.txt</a>
               <a href="/openapi.json">OpenAPI 3.1</a>
             </nav>
@@ -74,8 +74,9 @@ export function Layout(props: PropsWithChildren<LayoutProps>) {
               official state inspection record.
             </div>
             <div>
-              <a href="/llms.txt">llms.txt</a> &middot; <a href="/llms-full.txt">llms-full.txt</a> &middot;{" "}
-              <a href="/openapi.json">OpenAPI 3.1</a> &middot; <a href="/api/v1/stats">Stats JSON</a>
+              <a href="/cities">Cities</a> &middot; <a href="/guides">Guides</a> &middot;{" "}
+              <a href="/llms.txt">llms.txt</a> &middot; <a href="/.well-known/mcp/server-card.json">MCP Card</a>{" "}
+              &middot; <a href="/openapi.json">OpenAPI 3.1</a>
             </div>
           </div>
         </footer>

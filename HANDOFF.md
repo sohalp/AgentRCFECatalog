@@ -1,25 +1,28 @@
 # Project Handoff — AgentRCFECatalog
 
-**Last updated:** 2026-12-08  
+**Last updated:** 2026-12-10  
 **Workspace:** `/Users/luna/Dev/AgentRCFECatalog`  
 **Budget constraint:** Strictly **\$0** (local-first & forever-free cloud tiers only)
 
 ---
 
-## 1. Current Status — PERMANENTLY LIVE AT \$0/MONTH
+## 1. Current Status — PERMANENTLY LIVE (v0.3.0) AT \$0/MONTH
 
-Phase 1 (Data Engine), Phase 2 (`apps/mcp` + `apps/web`), and **permanent \$0 cloud production** are live and verified:
+Phase 1 (Data Engine), Phase 2 (`apps/mcp` + `apps/web`), **permanent \$0 cloud production**, and **Agent Discovery / AEO Optimization (v0.3.0)** are live and verified:
 
 - **Live Production URL (Unified Web + REST API + Remote MCP):** https://california-rcfe-catalog.paulsohal.workers.dev
   - Directory & Search: https://california-rcfe-catalog.paulsohal.workers.dev/
+  - All 534 California Cities: https://california-rcfe-catalog.paulsohal.workers.dev/cities (e.g. `/city/rocklin`)
+  - 3 Live-Data Regulatory Guides (+ `.md` mirrors): https://california-rcfe-catalog.paulsohal.workers.dev/guides
   - Remote MCP Server (Streamable HTTP): https://california-rcfe-catalog.paulsohal.workers.dev/mcp
+  - MCP Server Card (SEP-2127): https://california-rcfe-catalog.paulsohal.workers.dev/.well-known/mcp/server-card.json (and `/.well-known/mcp.json`)
   - Agent Readability Index: https://california-rcfe-catalog.paulsohal.workers.dev/llms.txt
   - OpenAPI 3.1 Spec: https://california-rcfe-catalog.paulsohal.workers.dev/openapi.json
-  - XML Sitemap Index: https://california-rcfe-catalog.paulsohal.workers.dev/sitemap.xml
-  - Health Check: https://california-rcfe-catalog.paulsohal.workers.dev/health
-- **Cloud Database (Neon Free PostGIS):** Project `ancient-hat-91330618` (org `org-falling-firefly-87786274`, branch `production`) — https://console.neon.tech/app/projects/ancient-hat-91330618/
-- **GitHub & Daily Cloud Sync:** https://github.com/sohalp/AgentRCFECatalog (`DATABASE_URL` Actions secret configured; `.github/workflows/daily-sync.yml` runs daily at `13:00 UTC`)
-- **Analytics (PostHog Free Tier — US Cloud):** Active (`analytics_enabled: true` on Worker; tracks `mcp_initialize`, `mcp_tool_called`, `facility_viewed`, and `directory_searched` with privacy-safe daily-salted SHA-256 `anon_*` IDs)
+  - XML Sitemap Index (Core + 58 Counties + 534 Cities + 7 Facility Shards): https://california-rcfe-catalog.paulsohal.workers.dev/sitemap.xml
+  - Health Check: https://california-rcfe-catalog.paulsohal.workers.dev/health (`version: "0.3.0"`)
+- **Cloud Database (Neon Free PostGIS):** Project `ancient-hat-91330618` (org `org-falling-firefly-87786274`, branch `production`, currently `13,364` CA facilities synced daily) — https://console.neon.tech/app/projects/ancient-hat-91330618/
+- **GitHub & Daily Cloud Sync:** https://github.com/sohalp/AgentRCFECatalog (`DATABASE_URL` Actions secret configured; `.github/workflows/daily-sync.yml` runs daily at `13:00 UTC`; repo description, homepage, and 9 discovery topics configured)
+- **Analytics (PostHog Free Tier — US Cloud):** Active (`analytics_enabled: true` on Worker; tracks `mcp_initialize`, `mcp_tool_called`, `facility_viewed`, `directory_searched`, `city_viewed`, and `guide_viewed` with privacy-safe daily-salted SHA-256 `anon_*` IDs)
 - **Owner Claim Portal (Phase 3):** Intentionally deferred until live public traffic & PostHog data prove demand.
 
 ### Live Data Currently Loaded in Local PostGIS
@@ -53,10 +56,9 @@ Phase 1 (Data Engine), Phase 2 (`apps/mcp` + `apps/web`), and **permanent \$0 cl
   - Privacy-safe PostHog analytics (`apps/web/src/analytics/posthog.ts`) attached to `ctx.waitUntil()` with daily-salted SHA-256 `anon_*` distinct IDs and AI agent family classification
   - Step-by-step launch guide in `docs/operations/go-live-checklist.md`
 - **Verification:**
-  - `npm run build`, `npm run typecheck`, and `npm test` (**20/20** Vitest tests) passing
-  - Live MCP verifier (`npm --workspace @rcfe/mcp run verify:live`) passing over both HTTP and stdio
-  - Live Web + Unified MCP eval suite (`npm run web:eval`) passing **7/7**
-  - Wrangler Worker bundle dry-run passing (`301 KiB` gzipped)
+  - `npm run build`, `npm run typecheck`, and `npm test` (**21/21** Vitest tests) passing
+  - Live Web + Unified MCP + Agent Discovery eval suite (`npm run web:eval`) passing **8/8** against live Neon (`13,364` facilities, `534` CA cities, `82.7%` Markdown byte savings)
+  - Wrangler Worker deployed live (`v0.3.0`, `310.06 KiB` gzipped, `69 ms` startup) and verified end-to-end over HTTPS
 
 ---
 
@@ -114,12 +116,13 @@ npm run build && npm run typecheck && npm test
 
 ## 5. Where to Pick Up Next — Drive Traction & Measure Demand
 
-1. **Test your permanent Remote MCP URL right now in Claude.ai / ChatGPT:**
+1. **Run the 15-minute zero-cost submission playbook in `docs/operations/agent-distribution-kit.md`:**
+   - Submit `https://california-rcfe-catalog.paulsohal.workers.dev/sitemap.xml` to **Google Search Console** & **Bing Webmaster Tools** (powers ChatGPT Search).
+   - Register `https://california-rcfe-catalog.paulsohal.workers.dev/mcp` in **Smithery**, **Glama**, **PulseMCP**, and **`awesome-mcp-servers`** using the ready-to-paste copy.
+   - Share on `r/mcp`, `r/ClaudeAI`, `r/AgingParents`, and Show HN using the non-spammy drafts provided.
+2. **Test your permanent Remote MCP URL in Claude.ai / ChatGPT:**
    - Add custom connector: `https://california-rcfe-catalog.paulsohal.workers.dev/mcp`
-2. **Submit for discovery (5 min, \$0):**
-   - Submit `https://california-rcfe-catalog.paulsohal.workers.dev/sitemap.xml` to Google Search Console & Bing Webmaster Tools.
-   - Register `https://california-rcfe-catalog.paulsohal.workers.dev/mcp` in public MCP registries (Smithery, Glama, Awesome-MCP).
 3. **Watch PostHog (US Cloud):**
-   - Track which AI platforms (`ai_agent_family`), counties, and specific `cdss_facility_number` profiles get queried most.
+   - Track `ai_agent_family`, top `city_viewed` cities, top `guide_viewed` guides, and specific `cdss_facility_number` profiles queried most.
 4. **Optional Phase 3 (once traction proves demand):**
    - Build `proprietary_inventory` + `facility_claims` ("Claim Your Facility" portal) targeting the highest-queried counties/homes from PostHog.

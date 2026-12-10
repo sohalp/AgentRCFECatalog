@@ -1,4 +1,5 @@
-import type { DetailedFacilityProfile } from "@rcfe/db";
+import type { CityCatalogSummary, DetailedFacilityProfile } from "@rcfe/db/queries";
+import type { RegulatoryGuide } from "./guides.js";
 
 export function buildWebsiteJsonLd(baseUrl: string): Record<string, unknown> {
   return {
@@ -103,4 +104,94 @@ export function buildFacilityJsonLd(
   };
 
   return [business, faq];
+}
+
+export function buildCityJsonLd(
+  summary: CityCatalogSummary,
+  displayCity: string,
+  baseUrl: string,
+): [Record<string, unknown>, Record<string, unknown>] {
+  const t = summary.totals;
+  const pageUrl = `${baseUrl}/city/${summary.slug}`;
+
+  const collection: Record<string, unknown> = {
+    "@context": "https://schema.org",
+    "@type": "CollectionPage",
+    "@id": pageUrl,
+    url: pageUrl,
+    name: `${displayCity}, CA Senior Care & Board-and-Care Homes (RCFEs)`,
+    description: `Browse ${t.licensed} actively licensed Residential Care Facilities for the Elderly in ${displayCity}, California (${t.smallBoardAndCareLicensed} small 1–6 bed homes, ${t.assistedLivingLicensed} assisted living communities, ${t.alwLicensed} Medi-Cal ALW homes).`,
+  };
+
+  const faq: Record<string, unknown> = {
+    "@context": "https://schema.org",
+    "@type": "FAQPage",
+    mainEntity: [
+      {
+        "@type": "Question",
+        name: `How many licensed senior care homes (RCFEs) are in ${displayCity}, CA?`,
+        acceptedAnswer: {
+          "@type": "Answer",
+          text: `${displayCity}, California currently has ${t.licensed} actively licensed Residential Care Facilities for the Elderly (${t.totalFacilities} total CDSS records including closed and pending), of which ${t.zeroTypeALicensed} have zero reported Type A citations.`,
+        },
+      },
+      {
+        "@type": "Question",
+        name: `How many 6-bed board-and-care homes are in ${displayCity}, CA?`,
+        acceptedAnswer: {
+          "@type": "Answer",
+          text: `There are ${t.smallBoardAndCareLicensed} actively licensed small residential board-and-care homes (1–6 beds) and ${t.assistedLivingLicensed} larger assisted living communities (7+ beds) in ${displayCity}, California.`,
+        },
+      },
+      {
+        "@type": "Question",
+        name: `Are there Medi-Cal Assisted Living Waiver (ALW) facilities in ${displayCity}, CA?`,
+        acceptedAnswer: {
+          "@type": "Answer",
+          text:
+            t.alwLicensed > 0
+              ? `Yes. ${t.alwLicensed} actively licensed RCFEs in ${displayCity}, CA currently match California's DHCS Assisted Living Waiver (ALW) participating facility roster.`
+              : `No actively licensed RCFEs in ${displayCity}, CA currently match California's DHCS Assisted Living Waiver (ALW) roster. Check nearby cities or ${summary.primaryCounty ?? "neighboring"} County ALW listings.`,
+        },
+      },
+    ],
+  };
+
+  return [collection, faq];
+}
+
+export function buildGuideJsonLd(
+  guide: RegulatoryGuide,
+  baseUrl: string,
+): [Record<string, unknown>, Record<string, unknown>] {
+  const pageUrl = `${baseUrl}/guides/${guide.slug}`;
+  const article: Record<string, unknown> = {
+    "@context": "https://schema.org",
+    "@type": "Article",
+    "@id": pageUrl,
+    url: pageUrl,
+    headline: guide.title,
+    description: guide.description,
+    dateModified: guide.updatedDate,
+    publisher: {
+      "@type": "Organization",
+      name: "California RCFE Catalog",
+      url: baseUrl,
+    },
+  };
+
+  const faq: Record<string, unknown> = {
+    "@context": "https://schema.org",
+    "@type": "FAQPage",
+    mainEntity: guide.faqs.map((item) => ({
+      "@type": "Question",
+      name: item.question,
+      acceptedAnswer: {
+        "@type": "Answer",
+        text: item.answer,
+      },
+    })),
+  };
+
+  return [article, faq];
 }

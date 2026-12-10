@@ -105,6 +105,36 @@ export interface CountyCatalogSummary {
   lastSuccessfulSyncAt: string | null;
 }
 
+export interface CityDirectoryRow {
+  city: string;
+  slug: string;
+  primaryCounty: string | null;
+  total: number;
+  licensed: number;
+  smallBoardAndCareLicensed: number;
+  alwLicensed: number;
+}
+
+export interface CityCatalogSummary {
+  city: string;
+  slug: string;
+  primaryCounty: string | null;
+  totals: {
+    totalFacilities: number;
+    licensed: number;
+    probation: number;
+    pending: number;
+    closed: number;
+    smallBoardAndCareLicensed: number;
+    assistedLivingLicensed: number;
+    ccrcLicensed: number;
+    alwLicensed: number;
+    zeroTypeALicensed: number;
+    geocoded: number;
+  };
+  lastSuccessfulSyncAt: string | null;
+}
+
 /**
  * Resolves a lat/lng center at $0 using geocoded California facilities in our PostGIS database
  * when a caller asks for a radius around a ZIP code or city name without supplying raw coordinates.
@@ -597,4 +627,96 @@ export async function listFacilitySitemapPage(
 export async function countAllFacilities(db: QueryDbClient): Promise<number> {
   const [row] = await db.select({ total: sql<number>`COUNT(*)::int` }).from(facilities);
   return row?.total ?? 0;
+}
+
+export function slugifyPlaceName(name: string): string {
+  return name
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "");
+}
+
+const CITY_SLUG_SQL = sql<string>`TRIM(BOTH '-' FROM REGEXP_REPLACE(LOWER(TRIM(${facilities.city})), '[^a-z0-9]+', '-', 'g'))`;
+
+export async function listActiveCities(
+  db: QueryDbClient,
+  limit = 1000,
+): Promise<CityDirectoryRow[]> {
+  const rows = await db
+    .select({
+      slug: CITY_SLUG_SQL,
+      city: sql<string>`MIN(UPPER(TRIM(${facilities.city})))`,
+      primaryCounty: sql<string | null>`MODE() WITHIN GROUP (ORDER BY ${facilities.county})`,
+      total: sql<number>`COUNT(*)::int`,
+      licensed: sql<number>`COUNT(*) FILTER (WHERE ${facilities.licenseStatus} = 'Licensed')::int`,
+      smallBoardAndCareLicensed: sql<number>`COUNT(*) FILTER (WHERE ${facilities.licenseStatus} = 'Licensed' AND ${facilities.facilityType} = 'RCFE_SMALL_BOARD_AND_CARE')::int`,
+      alwLicensed: sql<number>`COUNT(*) FILTER (WHERE ${facilities.licenseStatus} = 'Licensed' AND ${facilities.acceptsAlwMediCal} = true)::int`,
+    })
+    .from(facilities)
+    .where(sql`${facilities.city} IS NOT NULL AND TRIM(${facilities.city}) <> ''`)
+    .groupBy(CITY_SLUG_SQL)
+    .having(sql`COUNT(*) FILTER (WHERE ${facilities.licenseStatus} = 'Licensed') > 0`)
+    .orderBy(desc(sql`COUNT(*) FILTER (WHERE ${facilities.licenseStatus} = 'Licensed')`), asc(CITY_SLUG_SQL))
+    .limit(limit);
+
+  return rows.filter((r) => r.slug.length > 0);
+}
+
+export async function getCityCatalogSummaryBySlug(
+  db: QueryDbClient,
+  rawSlug: string,
+): Promise<CityCatalogSummary | null> {
+  const slug = slugifyPlaceName(rawSlug);
+  if (!slug) return null;
+
+  const [row] = await db
+    .select({
+      city: sql<string | null>`MIN(UPPER(TRIM(${facilities.city})))`,
+      primaryCounty: sql<string | null>`MODE() WITHIN GROUP (ORDER BY ${facilities.county})`,
+      totalFacilities: sql<number>`COUNT(*)::int`,
+      licensed: sql<number>`COUNT(*) FILTER (WHERE ${facilities.licenseStatus} = 'Licensed')::int`,
+      probation: sql<number>`COUNT(*) FILTER (WHERE ${facilities.licenseStatus} = 'Probation')::int`,
+      pending: sql<number>`COUNT(*) FILTER (WHERE ${facilities.licenseStatus} = 'Pending')::int`,
+      closed: sql<number>`COUNT(*) FILTER (WHERE ${facilities.licenseStatus} = 'Closed')::int`,
+      smallBoardAndCareLicensed: sql<number>`COUNT(*) FILTER (WHERE ${facilities.licenseStatus} = 'Licensed' AND ${facilities.facilityType} = 'RCFE_SMALL_BOARD_AND_CARE')::int`,
+      assistedLivingLicensed: sql<number>`COUNT(*) FILTER (WHERE ${facilities.licenseStatus} = 'Licensed' AND ${facilities.facilityType} = 'RCFE_ASSISTED_LIVING')::int`,
+      ccrcLicensed: sql<number>`COUNT(*) FILTER (WHERE ${facilities.licenseStatus} = 'Licensed' AND ${facilities.facilityType} = 'RCFE_CONTINUING_CARE_RETIREMENT_COMMUNITY')::int`,
+      alwLicensed: sql<number>`COUNT(*) FILTER (WHERE ${facilities.licenseStatus} = 'Licensed' AND ${facilities.acceptsAlwMediCal} = true)::int`,
+      zeroTypeALicensed: sql<number>`COUNT(*) FILTER (WHERE ${facilities.licenseStatus} = 'Licensed' AND (${facilities.inspectTypeA} + ${facilities.otherTypeA} + ${facilities.complaintTypeA}) = 0)::int`,
+      geocoded: sql<number>`COUNT(*) FILTER (WHERE ${facilities.geom} IS NOT NULL)::int`,
+    })
+    .from(facilities)
+    .where(and(sql`${facilities.city} IS NOT NULL`, sql`${CITY_SLUG_SQL} = ${slug}`));
+
+  if (!row || !row.city || row.totalFacilities === 0) {
+    return null;
+  }
+
+  const [lastSync] = await db
+    .select({ finishedAt: syncRuns.finishedAt })
+    .from(syncRuns)
+    .where(and(eq(syncRuns.jobType, "cdss_csv"), eq(syncRuns.status, "succeeded")))
+    .orderBy(desc(syncRuns.finishedAt))
+    .limit(1);
+
+  return {
+    city: row.city,
+    slug,
+    primaryCounty: row.primaryCounty,
+    totals: {
+      totalFacilities: row.totalFacilities,
+      licensed: row.licensed,
+      probation: row.probation,
+      pending: row.pending,
+      closed: row.closed,
+      smallBoardAndCareLicensed: row.smallBoardAndCareLicensed,
+      assistedLivingLicensed: row.assistedLivingLicensed,
+      ccrcLicensed: row.ccrcLicensed,
+      alwLicensed: row.alwLicensed,
+      zeroTypeALicensed: row.zeroTypeALicensed,
+      geocoded: row.geocoded,
+    },
+    lastSuccessfulSyncAt: lastSync?.finishedAt ? lastSync.finishedAt.toISOString() : null,
+  };
 }

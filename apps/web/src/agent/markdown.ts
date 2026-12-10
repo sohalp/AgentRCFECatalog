@@ -106,15 +106,21 @@ export function renderLlmsTxt(baseUrl: string, summary: CountyCatalogSummary): s
 
 ## Agent & Machine Endpoints
 - [Remote MCP Server (Streamable HTTP)](${baseUrl}/mcp): Direct Model Context Protocol endpoint exposing \`search_rcfes\`, \`get_facility_profile\`, \`compare_rcfes\`, and \`get_california_rcfe_stats\` for Claude, ChatGPT, and care-navigation agents.
+- [MCP Server Card (SEP-2127)](${baseUrl}/.well-known/mcp/server-card.json): Auto-discovery metadata for MCP clients and registries (also served at \`/.well-known/mcp.json\`).
 - [OpenAPI 3.1 Specification](${baseUrl}/openapi.json): Complete REST API schema for programmatic search, facility lookup, comparison, and stats.
 - [Search Facilities REST API](${baseUrl}/api/v1/facilities): Multi-constraint JSON search (PostGIS radius around lat/lng, city, or ZIP; capacity; zero Type A citations; Medi-Cal ALW; license status).
-- [Facility Markdown Mirror Pattern](${baseUrl}/facility/312700311.md): Append \`.md\` to any \`/facility/{9-digit-cdss-number}\` URL for a token-efficient plain-Markdown dossier.
+- [Facility Markdown Mirror Pattern](${baseUrl}/facility/312700311.md): Append \`.md\` to any \`/facility/{9-digit-cdss-number}\` URL — or send \`Accept: text/markdown\` to \`/facility/{id}\` — for a token-efficient plain-Markdown dossier (~83% smaller than HTML).
 - [Statewide & County Stats API](${baseUrl}/api/v1/stats): Live regulatory and ALW breakdown statewide or by \`?county=Placer\`.
 - [Full Context Guide](${baseUrl}/llms-full.txt): Complete California RCFE regulatory definitions, Title 22 citation guide, and compliance guardrails.
 
-## Launch Focus Counties
-- [Placer County RCFEs](${baseUrl}/county/placer)
-- [Sacramento County RCFEs](${baseUrl}/county/sacramento)
+## California Regulatory Guides (Live Data + Markdown Mirrors)
+- [Type A vs. Type B Citations Guide](${baseUrl}/guides/type-a-vs-type-b-citations) ([.md](${baseUrl}/guides/type-a-vs-type-b-citations.md))
+- [Medi-Cal Assisted Living Waiver (ALW) Guide](${baseUrl}/guides/medi-cal-assisted-living-waiver-alw) ([.md](${baseUrl}/guides/medi-cal-assisted-living-waiver-alw.md))
+- [Small 6-Bed Board & Care vs. Assisted Living Guide](${baseUrl}/guides/board-and-care-vs-assisted-living-california) ([.md](${baseUrl}/guides/board-and-care-vs-assisted-living-california.md))
+
+## Browse By City & Launch Focus Metro
+- [All California Cities](${baseUrl}/cities) — [Rocklin](${baseUrl}/city/rocklin), [Roseville](${baseUrl}/city/roseville), [Sacramento](${baseUrl}/city/sacramento), [Folsom](${baseUrl}/city/folsom), [Los Angeles](${baseUrl}/city/los-angeles), [San Diego](${baseUrl}/city/san-diego)
+- [Placer County RCFEs](${baseUrl}/county/placer) & [Sacramento County RCFEs](${baseUrl}/county/sacramento)
 `;
 }
 

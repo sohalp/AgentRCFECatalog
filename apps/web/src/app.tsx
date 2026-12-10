@@ -2,10 +2,18 @@ import { WebStandardStreamableHTTPServerTransport } from "@modelcontextprotocol/
 import { createRcfeMcpServer } from "@rcfe/mcp/server";
 import { normalizeFacilityNumber } from "@rcfe/shared";
 import { Hono, type Context } from "hono";
-import { buildFacilityJsonLd, buildWebsiteJsonLd } from "./agent/jsonld.js";
+import {
+  buildCityJsonLd,
+  buildFacilityJsonLd,
+  buildGuideJsonLd,
+  buildWebsiteJsonLd,
+} from "./agent/jsonld.js";
+import { buildRegulatoryGuides, renderGuideMarkdown } from "./agent/guides.js";
 import { renderFacilityMarkdown, renderLlmsFullTxt, renderLlmsTxt } from "./agent/markdown.js";
 import { buildOpenApiSpec } from "./agent/openapi.js";
+import { buildMcpServerCard } from "./agent/server-card.js";
 import {
+  renderCitiesSitemap,
   renderCoreSitemap,
   renderCountiesSitemap,
   renderFacilitiesSitemap,
@@ -19,12 +27,22 @@ import {
   type AnalyticsTracker,
 } from "./analytics/posthog.js";
 import { SearchQueryParamsSchema, toFacilitySearchFilter } from "./query-params.js";
-import { slugToCounty, type WebRepository } from "./repository.js";
+import { formatCityDisplayName, slugToCounty, type WebRepository } from "./repository.js";
+import { CitiesIndexPage, CityDetailPage } from "./ui/CitiesPage.js";
 import { CountiesIndexPage, CountyDetailPage } from "./ui/CountiesPage.js";
 import { FacilityPage } from "./ui/FacilityPage.js";
+import { GuideDetailPage, GuidesIndexPage } from "./ui/GuidesPage.js";
 import { HomePage } from "./ui/HomePage.js";
 import { Layout } from "./ui/Layout.js";
 import { DESIGN_SYSTEM_CSS } from "./ui/styles.js";
+
+function prefersMarkdown(acceptHeader: string | undefined): boolean {
+  if (!acceptHeader) return false;
+  const lower = acceptHeader.toLowerCase();
+  if (!lower.includes("text/markdown")) return false;
+  if (!lower.includes("text/html")) return true;
+  return lower.indexOf("text/markdown") < lower.indexOf("text/html");
+}
 
 const SITEMAP_PAGE_SIZE = 2000;
 
@@ -83,10 +101,14 @@ export function createWebApp(repo: WebRepository, options: CreateWebAppOptions =
     c.json({
       status: "ok",
       service: "california-rcfe-web",
-      version: "0.2.0",
+      version: "0.3.0",
       endpoints: {
         web: "/",
+        cities: "/cities",
+        counties: "/counties",
+        guides: "/guides",
         mcp: "/mcp",
+        mcp_server_card: "/.well-known/mcp/server-card.json",
         api: "/api/v1/facilities",
         openapi: "/openapi.json",
         llms: "/llms.txt",
@@ -95,6 +117,16 @@ export function createWebApp(repo: WebRepository, options: CreateWebAppOptions =
       analytics_enabled: analytics.enabled,
     }),
   );
+
+  // MCP Auto-Discovery Server Card (SEP-2127)
+  const serveServerCard = (c: Context) => {
+    const baseUrl = resolveBaseUrl(c.req.url, options.baseUrl);
+    c.header("Access-Control-Allow-Origin", "*");
+    c.header("Cache-Control", "public, max-age=3600, s-maxage=86400");
+    return c.json(buildMcpServerCard(baseUrl));
+  };
+  app.get("/.well-known/mcp/server-card.json", serveServerCard);
+  app.get("/.well-known/mcp.json", serveServerCard);
 
   // Crawlability: robots.txt & paginated XML sitemaps
   app.get("/robots.txt", (c) => {
@@ -126,6 +158,14 @@ export function createWebApp(repo: WebRepository, options: CreateWebAppOptions =
     c.header("Content-Type", "application/xml; charset=utf-8");
     c.header("Cache-Control", "public, max-age=3600, s-maxage=86400");
     return c.body(renderCountiesSitemap(baseUrl, counties));
+  });
+
+  app.get("/sitemaps/cities.xml", async (c) => {
+    const baseUrl = resolveBaseUrl(c.req.url, options.baseUrl);
+    const cities = await repo.listActiveCities(1000);
+    c.header("Content-Type", "application/xml; charset=utf-8");
+    c.header("Cache-Control", "public, max-age=3600, s-maxage=86400");
+    return c.body(renderCitiesSitemap(baseUrl, cities));
   });
 
   app.get("/sitemaps/facilities/:pageParam", async (c) => {
@@ -390,14 +430,16 @@ export function createWebApp(repo: WebRepository, options: CreateWebAppOptions =
   });
 
   // Facility Markdown mirror (/facility/:id.md) AND Canonical SSR HTML (/facility/:id)
+  // Also supports HTTP content negotiation: `Accept: text/markdown` serves the compact Markdown dossier directly.
   app.get("/facility/:idParam", async (c) => {
     const rawParam = c.req.param("idParam");
-    const isMarkdown = rawParam.endsWith(".md");
-    const stripped = isMarkdown ? rawParam.slice(0, -3) : rawParam;
+    const isExplicitMarkdown = rawParam.endsWith(".md");
+    const wantsMarkdown = isExplicitMarkdown || prefersMarkdown(c.req.header("accept"));
+    const stripped = isExplicitMarkdown ? rawParam.slice(0, -3) : rawParam;
     const baseUrl = resolveBaseUrl(c.req.url, options.baseUrl);
 
     if (!/^\d{7,10}$/.test(stripped)) {
-      if (isMarkdown) {
+      if (wantsMarkdown) {
         return c.text("Invalid CDSS facility number.", 400);
       }
       return c.html(
@@ -419,7 +461,7 @@ export function createWebApp(repo: WebRepository, options: CreateWebAppOptions =
     const profile = await repo.getDetailedFacilityProfile(normalizedId);
 
     if (!profile) {
-      if (isMarkdown) {
+      if (wantsMarkdown) {
         return c.text(`Facility ${normalizedId} not found.`, 404);
       }
       return c.html(
@@ -442,7 +484,8 @@ export function createWebApp(repo: WebRepository, options: CreateWebAppOptions =
     analytics.capture(
       "facility_viewed",
       {
-        channel: isMarkdown ? "markdown" : "html",
+        channel: wantsMarkdown ? "markdown" : "html",
+        content_negotiated: !isExplicitMarkdown && wantsMarkdown,
         cdss_facility_number: f.cdss_facility_number,
         county: f.location.county,
         city: f.location.city,
@@ -454,8 +497,10 @@ export function createWebApp(repo: WebRepository, options: CreateWebAppOptions =
     );
 
     c.header("Cache-Control", "public, max-age=300, s-maxage=3600, stale-while-revalidate=86400");
+    c.header("Vary", "Accept");
+    c.header("Link", `<${baseUrl}/facility/${f.cdss_facility_number}.md>; rel="alternate"; type="text/markdown"`);
 
-    if (isMarkdown) {
+    if (wantsMarkdown) {
       c.header("Content-Type", "text/markdown; charset=utf-8");
       return c.body(renderFacilityMarkdown(profile, baseUrl));
     }
@@ -473,6 +518,161 @@ export function createWebApp(repo: WebRepository, options: CreateWebAppOptions =
         webMcpContracts={webMcpContracts}
       >
         <FacilityPage profile={profile} />
+      </Layout>,
+    );
+  });
+
+  // Cities Index (/cities)
+  app.get("/cities", async (c) => {
+    const baseUrl = resolveBaseUrl(c.req.url, options.baseUrl);
+    const cities = await repo.listActiveCities(1000);
+    c.header("Cache-Control", "public, max-age=300, s-maxage=3600, stale-while-revalidate=86400");
+    return c.html(
+      <Layout
+        title="California Senior Care Homes (RCFEs) by City — California RCFE Catalog"
+        description={`Browse actively licensed Residential Care Facilities for the Elderly across ${cities.length} California cities with CDSS compliance histories and Medi-Cal ALW eligibility.`}
+        canonicalUrl={`${baseUrl}/cities`}
+      >
+        <CitiesIndexPage cities={cities} />
+      </Layout>,
+    );
+  });
+
+  // Single City Directory (/city/:slug)
+  app.get("/city/:slug", async (c) => {
+    const slug = c.req.param("slug").toLowerCase();
+    const offsetRaw = Number.parseInt(c.req.query("offset") ?? "0", 10);
+    const offset = Number.isFinite(offsetRaw) && offsetRaw >= 0 ? offsetRaw : 0;
+    const baseUrl = resolveBaseUrl(c.req.url, options.baseUrl);
+
+    const summary = await repo.getCityCatalogSummaryBySlug(slug);
+    if (!summary) {
+      return c.html(
+        <Layout
+          title="City Not Found — California RCFE Catalog"
+          description="California city not found."
+          canonicalUrl={`${baseUrl}/cities`}
+        >
+          <h1>City Not Found</h1>
+          <p>
+            No facilities found for "{slug}". <a href="/cities">Browse all California cities.</a>
+          </p>
+        </Layout>,
+        404,
+      );
+    }
+
+    const displayCity = formatCityDisplayName(summary.city);
+    const page = await repo.searchFacilitiesPage({
+      city: summary.city,
+      licenseStatus: "Licensed",
+      sortBy: "cleanest_compliance",
+      limit: 20,
+      offset,
+    });
+
+    analytics.capture(
+      "city_viewed",
+      {
+        city: summary.city,
+        slug: summary.slug,
+        county: summary.primaryCounty,
+        licensed_count: summary.totals.licensed,
+      },
+      extractRequestMeta(c.req.raw.headers),
+      getSafeWaitUntil(c),
+    );
+
+    const jsonLdBlocks = buildCityJsonLd(summary, displayCity, baseUrl);
+    c.header("Cache-Control", "public, max-age=300, s-maxage=3600, stale-while-revalidate=86400");
+    return c.html(
+      <Layout
+        title={`${displayCity}, CA Senior Care & Board-and-Care Homes (RCFEs) — California RCFE Catalog`}
+        description={`Compare ${summary.totals.licensed} actively licensed senior care homes in ${displayCity}, CA (${summary.totals.smallBoardAndCareLicensed} small 1–6 bed homes, ${summary.totals.zeroTypeALicensed} with zero Type A citations, ${summary.totals.alwLicensed} Medi-Cal ALW).`}
+        canonicalUrl={`${baseUrl}/city/${summary.slug}`}
+        jsonLdBlocks={jsonLdBlocks}
+      >
+        <CityDetailPage summary={summary} displayCity={displayCity} page={page} />
+      </Layout>,
+    );
+  });
+
+  // California Regulatory Guides Index (/guides)
+  app.get("/guides", async (c) => {
+    const baseUrl = resolveBaseUrl(c.req.url, options.baseUrl);
+    const summary = await repo.getCountyCatalogSummary();
+    const guides = buildRegulatoryGuides(summary);
+    c.header("Cache-Control", "public, max-age=300, s-maxage=3600, stale-while-revalidate=86400");
+    return c.html(
+      <Layout
+        title="California RCFE Licensing & Compliance Guides — California RCFE Catalog"
+        description="Authoritative California senior care guides covering Type A vs. Type B citations, Medi-Cal Assisted Living Waiver (ALW), and 6-bed board-and-care vs. assisted living."
+        canonicalUrl={`${baseUrl}/guides`}
+      >
+        <GuidesIndexPage guides={guides} />
+      </Layout>,
+    );
+  });
+
+  // Single Regulatory Guide (/guides/:slug and /guides/:slug.md + Accept: text/markdown)
+  app.get("/guides/:slugParam", async (c) => {
+    const rawParam = c.req.param("slugParam");
+    const isExplicitMarkdown = rawParam.endsWith(".md");
+    const wantsMarkdown = isExplicitMarkdown || prefersMarkdown(c.req.header("accept"));
+    const slug = (isExplicitMarkdown ? rawParam.slice(0, -3) : rawParam).toLowerCase();
+    const baseUrl = resolveBaseUrl(c.req.url, options.baseUrl);
+
+    const summary = await repo.getCountyCatalogSummary();
+    const guides = buildRegulatoryGuides(summary);
+    const guide = guides.find((g) => g.slug === slug);
+
+    if (!guide) {
+      if (wantsMarkdown) return c.text("Guide not found.", 404);
+      return c.html(
+        <Layout
+          title="Guide Not Found — California RCFE Catalog"
+          description="Regulatory guide not found."
+          canonicalUrl={`${baseUrl}/guides`}
+        >
+          <h1>Guide Not Found</h1>
+          <p>
+            That regulatory guide was not found. <a href="/guides">Browse all California RCFE guides.</a>
+          </p>
+        </Layout>,
+        404,
+      );
+    }
+
+    analytics.capture(
+      "guide_viewed",
+      {
+        slug: guide.slug,
+        channel: wantsMarkdown ? "markdown" : "html",
+      },
+      extractRequestMeta(c.req.raw.headers),
+      getSafeWaitUntil(c),
+    );
+
+    c.header("Cache-Control", "public, max-age=300, s-maxage=3600, stale-while-revalidate=86400");
+    c.header("Vary", "Accept");
+    c.header("Link", `<${baseUrl}/guides/${guide.slug}.md>; rel="alternate"; type="text/markdown"`);
+
+    if (wantsMarkdown) {
+      c.header("Content-Type", "text/markdown; charset=utf-8");
+      return c.body(renderGuideMarkdown(guide, baseUrl));
+    }
+
+    const otherGuides = guides.filter((g) => g.slug !== guide.slug);
+    const jsonLdBlocks = buildGuideJsonLd(guide, baseUrl);
+    return c.html(
+      <Layout
+        title={`${guide.title} — California RCFE Catalog`}
+        description={guide.description}
+        canonicalUrl={`${baseUrl}/guides/${guide.slug}`}
+        markdownAlternateUrl={`${baseUrl}/guides/${guide.slug}.md`}
+        jsonLdBlocks={jsonLdBlocks}
+      >
+        <GuideDetailPage guide={guide} otherGuides={otherGuides} />
       </Layout>,
     );
   });
