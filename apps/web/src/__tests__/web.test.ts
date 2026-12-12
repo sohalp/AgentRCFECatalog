@@ -607,4 +607,86 @@ describe("@rcfe/web SSR, Agent Mirrors, OpenAPI 3.1 & Anti-Slop Contracts", () =
     expect(sampledCaptured[0]!.properties["traffic_class"]).toBe("ai_crawler");
     expect(sampledCaptured[0]!.properties["sample_rate"]).toBe(0.05);
   });
+
+  it("caches public GET routes in edge cache, separates HTML vs Accept: text/markdown, and never caches POST /mcp or /health", async () => {
+    const { withEdgeCache, buildEdgeCacheKey, isEdgeCacheableRequest } = await import("../edge-cache.js");
+
+    // Non-cacheable requests
+    expect(isEdgeCacheableRequest(new Request("https://californiaresidentialcarefacility.com/mcp", { method: "POST" }))).toBe(false);
+    expect(isEdgeCacheableRequest(new Request("https://californiaresidentialcarefacility.com/health"))).toBe(false);
+    expect(isEdgeCacheableRequest(new Request("https://californiaresidentialcarefacility.com/facility/312700311"))).toBe(true);
+
+    // Query-param order canonicalization
+    const k1 = buildEdgeCacheKey(new Request("https://californiaresidentialcarefacility.com/?zip=95677&city=Rocklin"));
+    const k2 = buildEdgeCacheKey(new Request("https://californiaresidentialcarefacility.com/?city=Rocklin&zip=95677"));
+    expect(k1.url).toBe(k2.url);
+
+    // In-memory mock of Cloudflare caches.default
+    const store = new Map<string, Response>();
+    const mockCache = {
+      async match(req: Request) {
+        const found = store.get(req.url);
+        return found ? found.clone() : undefined;
+      },
+      async put(req: Request, res: Response) {
+        store.set(req.url, res.clone());
+      },
+    };
+
+    const pending: Promise<unknown>[] = [];
+    const waitUntil = (p: Promise<unknown>) => {
+      pending.push(p);
+    };
+
+    let computeCount = 0;
+    const htmlReq1 = new Request("http://localhost:3000/facility/312700311", {
+      headers: { Accept: "text/html" },
+    });
+    const r1 = await withEdgeCache(htmlReq1, mockCache, waitUntil, async () => {
+      computeCount += 1;
+      return app.request(htmlReq1);
+    });
+    await Promise.all(pending);
+    expect(r1.status).toBe(200);
+    expect(r1.headers.get("x-edge-cache")).toBe("MISS");
+    expect(r1.headers.get("vary")).toContain("Accept");
+    expect(computeCount).toBe(1);
+
+    // Second HTML request hits edge cache (0 compute calls) and preserves Vary: Accept
+    const htmlReq2 = new Request("http://localhost:3000/facility/312700311", {
+      headers: { Accept: "text/html" },
+    });
+    const r2 = await withEdgeCache(htmlReq2, mockCache, waitUntil, async () => {
+      computeCount += 1;
+      return app.request(htmlReq2);
+    });
+    expect(r2.status).toBe(200);
+    expect(r2.headers.get("x-edge-cache")).toBe("HIT");
+    expect(r2.headers.get("content-type")).toContain("text/html");
+    expect(r2.headers.get("vary")).toContain("Accept");
+    expect(computeCount).toBe(1);
+
+    // Accept: text/markdown on same URL gets its own cache entry (no HTML collision)
+    const mdReq = new Request("http://localhost:3000/facility/312700311", {
+      headers: { Accept: "text/markdown" },
+    });
+    const r3 = await withEdgeCache(mdReq, mockCache, waitUntil, async () => {
+      computeCount += 1;
+      return app.request(mdReq);
+    });
+    await Promise.all(pending);
+    expect(r3.status).toBe(200);
+    expect(r3.headers.get("x-edge-cache")).toBe("MISS");
+    expect(r3.headers.get("content-type")).toContain("text/markdown");
+    expect(computeCount).toBe(2);
+
+    // 404 responses are never cached
+    const missingReq = new Request("http://localhost:3000/facility/999999999");
+    const r404 = await withEdgeCache(missingReq, mockCache, waitUntil, async () => {
+      computeCount += 1;
+      return app.request(missingReq);
+    });
+    expect(r404.status).toBe(404);
+    expect(r404.headers.get("x-edge-cache")).toBeNull();
+  });
 });

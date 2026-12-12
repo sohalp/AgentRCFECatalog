@@ -359,7 +359,7 @@ export function createWebApp(repo: WebRepository, options: CreateWebAppOptions =
     const baseUrl = resolveBaseUrl(c.req.url, options.baseUrl);
     const summary = await repo.getCountyCatalogSummary();
     c.header("Content-Type", "text/plain; charset=utf-8");
-    c.header("Cache-Control", "public, max-age=300, s-maxage=3600, stale-while-revalidate=86400");
+    c.header("Cache-Control", "public, max-age=300, s-maxage=14400, stale-while-revalidate=86400");
     return c.body(renderLlmsTxt(baseUrl, summary));
   });
 
@@ -367,7 +367,7 @@ export function createWebApp(repo: WebRepository, options: CreateWebAppOptions =
     const baseUrl = resolveBaseUrl(c.req.url, options.baseUrl);
     const summary = await repo.getCountyCatalogSummary();
     c.header("Content-Type", "text/plain; charset=utf-8");
-    c.header("Cache-Control", "public, max-age=300, s-maxage=3600, stale-while-revalidate=86400");
+    c.header("Cache-Control", "public, max-age=300, s-maxage=14400, stale-while-revalidate=86400");
     return c.body(renderLlmsFullTxt(baseUrl, summary));
   });
 
@@ -456,7 +456,7 @@ export function createWebApp(repo: WebRepository, options: CreateWebAppOptions =
       getSafeWaitUntil(c),
     );
 
-    c.header("Cache-Control", "public, max-age=300, s-maxage=3600, stale-while-revalidate=86400");
+    c.header("Cache-Control", "public, max-age=300, s-maxage=14400, stale-while-revalidate=86400");
     return c.json({
       status_warning: profile.statusWarning,
       facility: profile.facility,
@@ -469,7 +469,7 @@ export function createWebApp(repo: WebRepository, options: CreateWebAppOptions =
   app.get("/api/v1/stats", async (c) => {
     const county = c.req.query("county");
     const summary = await repo.getCountyCatalogSummary(county);
-    c.header("Cache-Control", "public, max-age=300, s-maxage=3600, stale-while-revalidate=86400");
+    c.header("Cache-Control", "public, max-age=300, s-maxage=14400, stale-while-revalidate=86400");
     return c.json({
       scope: summary.scopeCounty ? `${summary.scopeCounty} COUNTY, CA` : "STATEWIDE CALIFORNIA",
       last_cdss_sync_at: summary.lastSuccessfulSyncAt,
@@ -556,7 +556,7 @@ export function createWebApp(repo: WebRepository, options: CreateWebAppOptions =
       getSafeWaitUntil(c),
     );
 
-    c.header("Cache-Control", "public, max-age=300, s-maxage=3600, stale-while-revalidate=86400");
+    c.header("Cache-Control", "public, max-age=300, s-maxage=14400, stale-while-revalidate=86400");
     c.header("Vary", "Accept");
     c.header("Link", `<${baseUrl}/facility/${f.cdss_facility_number}.md>; rel="alternate"; type="text/markdown"`);
 
@@ -586,7 +586,7 @@ export function createWebApp(repo: WebRepository, options: CreateWebAppOptions =
   app.get("/cities", async (c) => {
     const baseUrl = resolveBaseUrl(c.req.url, options.baseUrl);
     const cities = await repo.listActiveCities(1000);
-    c.header("Cache-Control", "public, max-age=300, s-maxage=3600, stale-while-revalidate=86400");
+    c.header("Cache-Control", "public, max-age=300, s-maxage=14400, stale-while-revalidate=86400");
     return c.html(
       <Layout
         title="California Senior Care Homes (RCFEs) by City — California RCFE Catalog"
@@ -648,7 +648,7 @@ export function createWebApp(repo: WebRepository, options: CreateWebAppOptions =
       getSafeWaitUntil(c),
     );
 
-    c.header("Cache-Control", "public, max-age=300, s-maxage=3600, stale-while-revalidate=86400");
+    c.header("Cache-Control", "public, max-age=300, s-maxage=14400, stale-while-revalidate=86400");
     c.header("Vary", "Accept");
     c.header("Link", `<${baseUrl}/city/${summary.slug}.md>; rel="alternate"; type="text/markdown"`);
 
@@ -676,7 +676,7 @@ export function createWebApp(repo: WebRepository, options: CreateWebAppOptions =
     const baseUrl = resolveBaseUrl(c.req.url, options.baseUrl);
     const summary = await repo.getCountyCatalogSummary();
     const guides = buildRegulatoryGuides(summary);
-    c.header("Cache-Control", "public, max-age=300, s-maxage=3600, stale-while-revalidate=86400");
+    c.header("Cache-Control", "public, max-age=300, s-maxage=14400, stale-while-revalidate=86400");
     return c.html(
       <Layout
         title="California RCFE Licensing & Compliance Guides — California RCFE Catalog"
@@ -727,7 +727,7 @@ export function createWebApp(repo: WebRepository, options: CreateWebAppOptions =
       getSafeWaitUntil(c),
     );
 
-    c.header("Cache-Control", "public, max-age=300, s-maxage=3600, stale-while-revalidate=86400");
+    c.header("Cache-Control", "public, max-age=300, s-maxage=14400, stale-while-revalidate=86400");
     c.header("Vary", "Accept");
     c.header("Link", `<${baseUrl}/guides/${guide.slug}.md>; rel="alternate"; type="text/markdown"`);
 
@@ -755,7 +755,7 @@ export function createWebApp(repo: WebRepository, options: CreateWebAppOptions =
   app.get("/counties", async (c) => {
     const baseUrl = resolveBaseUrl(c.req.url, options.baseUrl);
     const counties = await repo.listTopCounties(58);
-    c.header("Cache-Control", "public, max-age=300, s-maxage=3600, stale-while-revalidate=86400");
+    c.header("Cache-Control", "public, max-age=300, s-maxage=14400, stale-while-revalidate=86400");
     return c.html(
       <Layout
         title="California RCFEs by County — California RCFE Catalog"
@@ -806,7 +806,7 @@ export function createWebApp(repo: WebRepository, options: CreateWebAppOptions =
       );
     }
 
-    c.header("Cache-Control", "public, max-age=300, s-maxage=3600, stale-while-revalidate=86400");
+    c.header("Cache-Control", "public, max-age=300, s-maxage=14400, stale-while-revalidate=86400");
     c.header("Vary", "Accept");
     c.header("Link", `<${baseUrl}/county/${slug}.md>; rel="alternate"; type="text/markdown"`);
 
@@ -847,7 +847,7 @@ export function createWebApp(repo: WebRepository, options: CreateWebAppOptions =
     );
 
     if (wantsMarkdown) {
-      c.header("Cache-Control", "public, max-age=300, s-maxage=3600, stale-while-revalidate=86400");
+      c.header("Cache-Control", "public, max-age=300, s-maxage=14400, stale-while-revalidate=86400");
       c.header("Content-Type", "text/markdown; charset=utf-8");
       return c.body(renderLlmsTxt(baseUrl, summary));
     }
