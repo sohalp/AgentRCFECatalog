@@ -192,8 +192,8 @@ describe("@rcfe/mcp protocol integration", () => {
     const parsed = JSON.parse(getFirstTextContent(res));
     expect(parsed.total_matching).toBe(2);
     expect(parsed.search_center.resolvedFrom).toBe("city_centroid");
-    expect(parsed.results[0].canonical_url).toBe("https://rcfe.seniorshomesafetychecklist.com/facility/312700311");
-    expect(parsed.results[0].markdown_url).toBe("https://rcfe.seniorshomesafetychecklist.com/facility/312700311.md");
+    expect(parsed.results[0].canonical_url).toBe("https://californiaresidentialcarefacility.com/facility/312700311");
+    expect(parsed.results[0].markdown_url).toBe("https://californiaresidentialcarefacility.com/facility/312700311.md");
 
     // ALW filter enforces can_route_paid_leads === false
     const alwRes = await client.callTool({

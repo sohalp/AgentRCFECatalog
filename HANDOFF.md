@@ -6,23 +6,23 @@
 
 ---
 
-## 1. Current Status — PERMANENTLY LIVE (v0.4.0) & IN OFFICIAL MCP REGISTRY AT \$0/MONTH
+## 1. Current Status — PERMANENTLY LIVE (v0.4.1) & IN OFFICIAL MCP REGISTRY AT \$0/MONTH
 
-Phase 1 (Data Engine), Phase 2 (`apps/mcp` + `apps/web`), **permanent \$0 cloud production**, and **Agent Discovery & Indexing Boost (v0.4.0)** are live and verified:
+Phase 1 (Data Engine), Phase 2 (`apps/mcp` + `apps/web`), **permanent \$0 cloud production**, and **Agent Discovery & Indexing Boost (v0.4.1)** are live and verified:
 
-- **Live Production URL (Unified Web + REST API + Remote MCP):** https://rcfe.seniorshomesafetychecklist.com
-  - Directory & Search (`WebSite` + `Dataset` JSON-LD + RFC 8288 `Link` headers): https://rcfe.seniorshomesafetychecklist.com/
-  - All 534 California Cities (+ `.md` mirrors): https://rcfe.seniorshomesafetychecklist.com/cities (e.g. `/city/rocklin`, `/city/rocklin.md`)
-  - 3 Live-Data Regulatory Guides (+ `.md` mirrors): https://rcfe.seniorshomesafetychecklist.com/guides
-  - Remote MCP Server (Streamable HTTP, 4 tools + 2 resources + 3 prompts + `canonical_url` citations): https://rcfe.seniorshomesafetychecklist.com/mcp
-  - Official MCP Registry Listing: `com.seniorshomesafetychecklist.rcfe/california-rcfe-catalog@0.4.0` (`status: "active"` at https://registry.modelcontextprotocol.io/v0/servers?search=california-rcfe-catalog)
-  - MCP Server Card (SEP-2127): https://rcfe.seniorshomesafetychecklist.com/.well-known/mcp/server-card.json (and `/.well-known/mcp.json`)
-  - RFC 9727 API Catalog: https://rcfe.seniorshomesafetychecklist.com/.well-known/api-catalog
-  - Agent Readability Index: https://rcfe.seniorshomesafetychecklist.com/llms.txt
-  - OpenAPI 3.1 Spec: https://rcfe.seniorshomesafetychecklist.com/openapi.json
-  - XML Sitemap Index (Core + 58 Counties + 534 Cities + 7 Facility Shards): https://rcfe.seniorshomesafetychecklist.com/sitemap.xml
+- **Live Production URL (Unified Web + REST API + Remote MCP):** https://californiaresidentialcarefacility.com
+  - Directory & Search (`WebSite` + `Dataset` JSON-LD + RFC 8288 `Link` headers): https://californiaresidentialcarefacility.com/
+  - All 534 California Cities (+ `.md` mirrors): https://californiaresidentialcarefacility.com/cities (e.g. `/city/rocklin`, `/city/rocklin.md`)
+  - 3 Live-Data Regulatory Guides (+ `.md` mirrors): https://californiaresidentialcarefacility.com/guides
+  - Remote MCP Server (Streamable HTTP, 4 tools + 2 resources + 3 prompts + `canonical_url` citations): https://californiaresidentialcarefacility.com/mcp
+  - Official MCP Registry Listing: `com.californiaresidentialcarefacility/california-rcfe-catalog@0.4.1` (`status: "active"` at https://registry.modelcontextprotocol.io/v0/servers?search=california-rcfe-catalog)
+  - MCP Server Card (SEP-2127): https://californiaresidentialcarefacility.com/.well-known/mcp/server-card.json (and `/.well-known/mcp.json`)
+  - RFC 9727 API Catalog: https://californiaresidentialcarefacility.com/.well-known/api-catalog
+  - Agent Readability Index: https://californiaresidentialcarefacility.com/llms.txt
+  - OpenAPI 3.1 Spec: https://californiaresidentialcarefacility.com/openapi.json
+  - XML Sitemap Index (Core + 58 Counties + 534 Cities + 7 Facility Shards): https://californiaresidentialcarefacility.com/sitemap.xml
   - IndexNow Instant Indexing (Bing & ChatGPT Search): **1,094** priority URLs pushed (`HTTP 200 OK`) + automated daily delta pings in `.github/workflows/daily-sync.yml`
-  - Health Check: https://rcfe.seniorshomesafetychecklist.com/health (`version: "0.4.0"`)
+  - Health Check: https://californiaresidentialcarefacility.com/health (`version: "0.4.1"`)
 - **Cloud Database (Neon Free PostGIS):** Project `ancient-hat-91330618` (org `org-falling-firefly-87786274`, branch `production`, currently `13,364` CA facilities synced daily) — https://console.neon.tech/app/projects/ancient-hat-91330618/
 - **GitHub & Daily Cloud Sync:** https://github.com/sohalp/AgentRCFECatalog (`DATABASE_URL` Actions secret configured; `.github/workflows/daily-sync.yml` runs daily at `13:00 UTC`; repo description, homepage, and 9 discovery topics configured)
 - **Analytics (PostHog Free Tier — US Cloud):** Active (`analytics_enabled: true` on Worker; tracks `mcp_initialize`, `mcp_tool_called`, `facility_viewed`, `directory_searched`, `city_viewed`, and `guide_viewed` with privacy-safe daily-salted SHA-256 `anon_*` IDs)
@@ -61,7 +61,7 @@ Phase 1 (Data Engine), Phase 2 (`apps/mcp` + `apps/web`), **permanent \$0 cloud 
 - **Verification:**
   - `npm run build`, `npm run typecheck`, and `npm test` (**24/24** Vitest tests) passing
   - Live Web + Unified MCP + Agent Discovery Boost eval suite (`npm run web:eval`) passing **9/9** against live Neon (`13,364` facilities, `534` CA cities, `82.7%` Markdown byte savings)
-  - Wrangler Worker deployed live (`v0.4.0`, `312.71 KiB` gzipped) at `https://rcfe.seniorshomesafetychecklist.com`, Official MCP Registry published (`active`), and IndexNow bootstrap push verified (`1,094` URLs, `HTTP 200 OK`)
+  - Wrangler Worker deployed live (`v0.4.1`, `312.71 KiB` gzipped) at `https://californiaresidentialcarefacility.com`, Official MCP Registry published (`active`), and IndexNow bootstrap push verified (`1,094` URLs, `HTTP 200 OK`)
 
 ---
 
@@ -120,11 +120,11 @@ npm run build && npm run typecheck && npm test
 ## 5. Where to Pick Up Next — Drive Traction & Measure Demand
 
 1. **Run the 15-minute zero-cost submission playbook in `docs/operations/agent-distribution-kit.md`:**
-   - Submit `https://rcfe.seniorshomesafetychecklist.com/sitemap.xml` to **Google Search Console** & **Bing Webmaster Tools** (powers ChatGPT Search).
-   - Register `https://rcfe.seniorshomesafetychecklist.com/mcp` in **Smithery**, **Glama**, **PulseMCP**, and **`awesome-mcp-servers`** using the ready-to-paste copy.
+   - Submit `https://californiaresidentialcarefacility.com/sitemap.xml` to **Google Search Console** & **Bing Webmaster Tools** (powers ChatGPT Search).
+   - Register `https://californiaresidentialcarefacility.com/mcp` in **Smithery**, **Glama**, **PulseMCP**, and **`awesome-mcp-servers`** using the ready-to-paste copy.
    - Share on `r/mcp`, `r/ClaudeAI`, `r/AgingParents`, and Show HN using the non-spammy drafts provided.
 2. **Test your permanent Remote MCP URL in Claude.ai / ChatGPT:**
-   - Add custom connector: `https://rcfe.seniorshomesafetychecklist.com/mcp`
+   - Add custom connector: `https://californiaresidentialcarefacility.com/mcp`
 3. **Watch PostHog (US Cloud):**
    - Track `ai_agent_family`, top `city_viewed` cities, top `guide_viewed` guides, and specific `cdss_facility_number` profiles queried most.
 4. **Optional Phase 3 (once traction proves demand):**

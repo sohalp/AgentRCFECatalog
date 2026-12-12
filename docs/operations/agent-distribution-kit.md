@@ -12,7 +12,7 @@ tags:
   - growth
   - posthog
 provenance:
-  source: https://rcfe.seniorshomesafetychecklist.com
+  source: https://californiaresidentialcarefacility.com
   verified_by: live-production-verification-v0.3.0
 trust:
   level: authoritative
@@ -21,9 +21,9 @@ trust:
 
 # Agent Distribution & Traffic Playbook (\$0 Submission Kit)
 
-Everything technical and automated distribution is already live and verified on `https://rcfe.seniorshomesafetychecklist.com` (v0.4.0):
+Everything technical and automated distribution is already live and verified on `https://californiaresidentialcarefacility.com` (v0.4.1):
 
-- **Official MCP Registry (`registry.modelcontextprotocol.io`) — ALREADY PUBLISHED & ACTIVE:** `com.seniorshomesafetychecklist.rcfe/california-rcfe-catalog@0.4.0` (verified via HTTP Ed25519 at `/.well-known/mcp-registry-auth`)
+- **Official MCP Registry (`registry.modelcontextprotocol.io`) — ALREADY PUBLISHED & ACTIVE:** `com.californiaresidentialcarefacility/california-rcfe-catalog@0.4.1` (verified via HTTP Ed25519 at `/.well-known/mcp-registry-auth`)
 - **IndexNow (Bing & ChatGPT Search) — ALREADY ACTIVE:** 1,094 priority URLs submitted (`HTTP 200 OK`) and automated daily delta pings wired into `.github/workflows/daily-sync.yml`
 - **2026 Machine-Discovery Stack:** RFC 9727 `/.well-known/api-catalog`, RFC 8288 homepage `Link` headers, Cloudflare `Content-Signal` + 14 AI crawlers in `/robots.txt`, `Schema.org/Dataset` JSON-LD (Google Dataset Search), SEP-2127 MCP Server Card, and `Accept: text/markdown` + `.md` mirrors across `/`, `/city/:slug`, `/county/:slug`, `/facility/:id`, and `/guides/:slug`
 - **MCP Server Discoverability:** 4 tools + 2 resources + 3 curated MCP Prompts + `canonical_url` backlinks on every facility hit
@@ -39,21 +39,21 @@ The remaining optional leverage is **~10 minutes of free manual submissions** th
 
 ### A. Google Search Console (3 minutes)
 1. Go to https://search.google.com/search-console
-2. Click **Add property** → **URL prefix** → enter `https://rcfe.seniorshomesafetychecklist.com/`
+2. Click **Add property** → **URL prefix** → enter `https://californiaresidentialcarefacility.com/`
 3. Choose **HTML tag** verification (or if you add a custom domain later, DNS TXT).
 4. Once verified, open **Sitemaps** in the left sidebar and submit:
-   - `https://rcfe.seniorshomesafetychecklist.com/sitemap.xml`
+   - `https://californiaresidentialcarefacility.com/sitemap.xml`
 5. Use **URL Inspection** → **Request Indexing** on 4 priority seed URLs:
-   - `https://rcfe.seniorshomesafetychecklist.com/`
-   - `https://rcfe.seniorshomesafetychecklist.com/cities`
-   - `https://rcfe.seniorshomesafetychecklist.com/city/rocklin`
-   - `https://rcfe.seniorshomesafetychecklist.com/guides/type-a-vs-type-b-citations`
+   - `https://californiaresidentialcarefacility.com/`
+   - `https://californiaresidentialcarefacility.com/cities`
+   - `https://californiaresidentialcarefacility.com/city/rocklin`
+   - `https://californiaresidentialcarefacility.com/guides/type-a-vs-type-b-citations`
 
 ### B. Bing Webmaster Tools (3 minutes — powers ChatGPT Search)
 1. Go to https://www.bing.com/webmasters
-2. Sign in and import from Google Search Console (1-click) or add `https://rcfe.seniorshomesafetychecklist.com/`.
+2. Sign in and import from Google Search Console (1-click) or add `https://californiaresidentialcarefacility.com/`.
 3. Under **Sitemaps**, submit:
-   - `https://rcfe.seniorshomesafetychecklist.com/sitemap.xml`
+   - `https://californiaresidentialcarefacility.com/sitemap.xml`
 
 ---
 
@@ -63,11 +63,11 @@ Register your public, zero-auth Streamable HTTP Remote MCP endpoint so Claude, C
 
 ### Canonical Metadata (Copy & Paste)
 - **Server Name:** `California RCFE Catalog`
-- **Registry ID:** `com.seniorshomesafetychecklist.rcfe/california-rcfe-catalog`
-- **Remote MCP URL (Streamable HTTP):** `https://rcfe.seniorshomesafetychecklist.com/mcp`
-- **MCP Server Card (SEP-2127):** `https://rcfe.seniorshomesafetychecklist.com/.well-known/mcp/server-card.json`
+- **Registry ID:** `com.californiaresidentialcarefacility/california-rcfe-catalog`
+- **Remote MCP URL (Streamable HTTP):** `https://californiaresidentialcarefacility.com/mcp`
+- **MCP Server Card (SEP-2127):** `https://californiaresidentialcarefacility.com/.well-known/mcp/server-card.json`
 - **GitHub Repository:** `https://github.com/sohalp/AgentRCFECatalog`
-- **Homepage / Docs:** `https://rcfe.seniorshomesafetychecklist.com`
+- **Homepage / Docs:** `https://californiaresidentialcarefacility.com`
 - **Authentication:** None (100% free public California state regulatory data)
 - **Short Description (1 sentence):**
   > Free, deterministic MCP server for all 13,364+ California Residential Care Facilities for the Elderly (RCFEs) — daily CDSS licensing, Title 22 Type A/B citations, PostGIS radius search, and DHCS Medi-Cal ALW eligibility.
@@ -75,13 +75,13 @@ Register your public, zero-auth Streamable HTTP Remote MCP endpoint so Claude, C
   > California RCFE Catalog gives AI assistants deterministic access to every Residential Care Facility for the Elderly (RCFE) licensed by the California Department of Social Services (CDSS CCLD), enriched daily with DHCS Medi-Cal Assisted Living Waiver (ALW) rosters and PostGIS coordinates. Exposes 4 read-only tools (`search_rcfes`, `get_facility_profile`, `compare_rcfes`, `get_california_rcfe_stats`) with built-in California Health & Safety Code § 1569.47 and Federal Anti-Kickback guardrails. Zero API key required.
 
 ### Where to Submit (Free, ~5 minutes total)
-1. **Smithery** — https://smithery.ai/new (Submit GitHub repo `https://github.com/sohalp/AgentRCFECatalog` or remote Streamable HTTP URL `https://rcfe.seniorshomesafetychecklist.com/mcp`)
+1. **Smithery** — https://smithery.ai/new (Submit GitHub repo `https://github.com/sohalp/AgentRCFECatalog` or remote Streamable HTTP URL `https://californiaresidentialcarefacility.com/mcp`)
 2. **Glama** — https://glama.ai/mcp/servers/add (Paste GitHub repo URL `https://github.com/sohalp/AgentRCFECatalog`)
 3. **PulseMCP** — https://www.pulsemcp.com/submit (Paste GitHub repo + remote URL)
-4. **Official MCP Registry — DONE:** Already published and active at `https://registry.modelcontextprotocol.io/v0/servers?search=california-rcfe-catalog` (`com.seniorshomesafetychecklist.rcfe/california-rcfe-catalog@0.4.0`). To publish a future version bump, update `server.json` and run `mcp-publisher login http -domain rcfe.seniorshomesafetychecklist.com -private-key-file .secrets/mcp-registry-ed25519.hex && mcp-publisher publish`.
+4. **Official MCP Registry — DONE:** Already published and active at `https://registry.modelcontextprotocol.io/v0/servers?search=california-rcfe-catalog` (`com.californiaresidentialcarefacility/california-rcfe-catalog@0.4.1`). To publish a future version bump, update `server.json` and run `mcp-publisher login http -domain californiaresidentialcarefacility.com -private-key-file .secrets/mcp-registry-ed25519.hex && mcp-publisher publish`.
 5. **`awesome-mcp-servers` PR** — https://github.com/punkpeye/awesome-mcp-servers (Add one bullet under **Healthcare / Public Data**):
    ```markdown
-   - [sohalp/AgentRCFECatalog](https://github.com/sohalp/AgentRCFECatalog) ☁️ - Remote MCP server and deterministic directory for all 13,364+ California Residential Care Facilities for the Elderly (RCFEs) with daily CDSS Title 22 citations, PostGIS radius search, and Medi-Cal ALW status (`https://rcfe.seniorshomesafetychecklist.com/mcp`).
+   - [sohalp/AgentRCFECatalog](https://github.com/sohalp/AgentRCFECatalog) ☁️ - Remote MCP server and deterministic directory for all 13,364+ California Residential Care Facilities for the Elderly (RCFEs) with daily CDSS Title 22 citations, PostGIS radius search, and Medi-Cal ALW status (`https://californiaresidentialcarefacility.com/mcp`).
    ```
 
 ---
@@ -96,8 +96,8 @@ Register your public, zero-auth Streamable HTTP Remote MCP endpoint so Claude, C
 >
 > I put together a 100% free, no-auth Remote MCP server synced daily from California CDSS CCLD and DHCS Medi-Cal Assisted Living Waiver (ALW) data, backed by PostGIS:
 >
-> - **Remote MCP URL (Streamable HTTP):** `https://rcfe.seniorshomesafetychecklist.com/mcp`
-> - **Web Directory & Guides:** `https://rcfe.seniorshomesafetychecklist.com`
+> - **Remote MCP URL (Streamable HTTP):** `https://californiaresidentialcarefacility.com/mcp`
+> - **Web Directory & Guides:** `https://californiaresidentialcarefacility.com`
 > - **Open Source:** `https://github.com/sohalp/AgentRCFECatalog`
 >
 > **Tools included:**
@@ -117,9 +117,9 @@ Register your public, zero-auth Streamable HTTP Remote MCP endpoint so Claude, C
 > If you're researching senior care in California, the official CDSS lookup tool is accurate but hard to filter by radius, 6-bed board-and-care vs. large assisted living, Medi-Cal Assisted Living Waiver (ALW), or Type A citations. And most commercial directories gate everything behind phone-number lead forms.
 >
 > I built a free, no-ads, no-login directory synced daily from California CDSS and DHCS public records:
-> - Browse by city (534 CA cities): https://rcfe.seniorshomesafetychecklist.com/cities
-> - Guide to Type A vs. Type B citations: https://rcfe.seniorshomesafetychecklist.com/guides/type-a-vs-type-b-citations
-> - Guide to Medi-Cal ALW: https://rcfe.seniorshomesafetychecklist.com/guides/medi-cal-assisted-living-waiver-alw
+> - Browse by city (534 CA cities): https://californiaresidentialcarefacility.com/cities
+> - Guide to Type A vs. Type B citations: https://californiaresidentialcarefacility.com/guides/type-a-vs-type-b-citations
+> - Guide to Medi-Cal ALW: https://californiaresidentialcarefacility.com/guides/medi-cal-assisted-living-waiver-alw
 >
 > Every listing links directly back to the official CDSS facility record and clearly flags Probation or Closed licenses. Hope it saves a few families some stress.
 
@@ -135,7 +135,7 @@ Register your public, zero-auth Streamable HTTP Remote MCP endpoint so Claude, C
 > - **Deterministic Title 22 compliance notes**: Rather than summarizing citations with an LLM, California Title 22 / H&S Code sections map deterministically from raw CDSS codes, with hard statutory blocks (`can_route_paid_leads: false`) on non-Licensed and Medi-Cal ALW facilities.
 > - **Real state CSV quirks**: CDSS exports variable-width CSVs (38–849 columns per row) with unescaped interior quotes; DHCS ALW uses non-unique organizational NPIs rather than CDSS facility numbers.
 >
-> Live site: https://rcfe.seniorshomesafetychecklist.com  
+> Live site: https://californiaresidentialcarefacility.com  
 > Repo: https://github.com/sohalp/AgentRCFECatalog
 
 ---

@@ -388,7 +388,7 @@ describe("@rcfe/web SSR, Agent Mirrors, OpenAPI 3.1 & Anti-Slop Contracts", () =
         remotes: Array<{ type: string; url: string }>;
       };
       expect(card.$schema).toContain("server-card.schema.json");
-      expect(card.name).toBe("com.seniorshomesafetychecklist.rcfe/california-rcfe-catalog");
+      expect(card.name).toBe("com.californiaresidentialcarefacility/california-rcfe-catalog");
       expect(card.remotes[0]).toMatchObject({
         type: "streamable-http",
         url: "http://localhost:3000/mcp",
@@ -506,5 +506,18 @@ describe("@rcfe/web SSR, Agent Mirrors, OpenAPI 3.1 & Anti-Slop Contracts", () =
     expect(robotsText).toContain("GPTBot");
     expect(robotsText).toContain("Google-Extended");
     expect(robotsText).toContain("DuckAssistBot");
+
+    // 6. Canonical host 301 redirects (www & legacy subdomain -> apex)
+    const prodApp = createWebApp(createFakeWebRepo(), {
+      baseUrl: "https://californiaresidentialcarefacility.com",
+      mcpRegistryAuth: "v=MCPv1; k=ed25519; p=TEST_PUBLIC_KEY",
+    });
+    const wwwRedir = await prodApp.request("https://www.californiaresidentialcarefacility.com/city/rocklin?offset=20");
+    expect(wwwRedir.status).toBe(301);
+    expect(wwwRedir.headers.get("location")).toBe("https://californiaresidentialcarefacility.com/city/rocklin?offset=20");
+
+    const oldSubRedir = await prodApp.request("https://rcfe.seniorshomesafetychecklist.com/facility/312700311");
+    expect(oldSubRedir.status).toBe(301);
+    expect(oldSubRedir.headers.get("location")).toBe("https://californiaresidentialcarefacility.com/facility/312700311");
   });
 });

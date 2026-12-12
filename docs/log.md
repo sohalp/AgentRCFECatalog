@@ -23,3 +23,9 @@ Chronological log of structural additions, updates, and attestations to the Agen
   - **Published Official MCP Registry listing:** `com.seniorshomesafetychecklist.rcfe/california-rcfe-catalog@0.4.0` live (`status: "active"`) at `https://registry.modelcontextprotocol.io/v0/servers?search=california-rcfe-catalog` via HTTP Ed25519 domain verification (`/.well-known/mcp-registry-auth`).
   - **Enabled Automated IndexNow Push (Bing & ChatGPT Search):** Pushed `1,094` priority URLs (`HTTP 200 OK`) and wired daily delta notifications (`npm run indexnow:submit`) into `.github/workflows/daily-sync.yml`.
   - **Completed 2026 Machine-Discovery Stack:** Added RFC 9727 `/.well-known/api-catalog`, RFC 8288 homepage `Link` headers, `Schema.org/Dataset` JSON-LD, `Content-Signal: search=yes, ai-input=yes, ai-train=yes` + 14 AI crawlers in `/robots.txt`, `.md` + `Accept: text/markdown` negotiation on `/`, `/city/:slug`, and `/county/:slug`, plus 3 curated MCP Prompts and `canonical_url` citations in `@rcfe/mcp`.
+
+## 2026-12-12
+
+- **Migrated Primary Domain to `https://californiaresidentialcarefacility.com` (`v0.4.1`):**
+  - Activated free Cloudflare zone `californiaresidentialcarefacility.com` (`johnny.ns.cloudflare.com`, `naomi.ns.cloudflare.com`), configured custom domains for apex, `www.` (`301` → apex), and legacy `rcfe.seniorshomesafetychecklist.com` (`301` → apex for GET/HEAD).
+  - Published **`com.californiaresidentialcarefacility/california-rcfe-catalog@0.4.1`** live (`status: "active"`) to the Official MCP Registry (`registry.modelcontextprotocol.io`), updated GitHub repo homepage, and pushed `californiaresidentialcarefacility.com` URLs via IndexNow.

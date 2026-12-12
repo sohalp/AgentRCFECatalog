@@ -7,9 +7,9 @@ export function buildMcpServerCard(baseUrl: string): Record<string, unknown> {
   const cleanBase = baseUrl.replace(/\/+$/, "");
   return {
     $schema: "https://static.modelcontextprotocol.io/schemas/v1/server-card.schema.json",
-    name: "com.seniorshomesafetychecklist.rcfe/california-rcfe-catalog",
+    name: "com.californiaresidentialcarefacility/california-rcfe-catalog",
     title: "California RCFE Catalog",
-    version: "0.4.0",
+    version: "0.4.1",
     description:
       "Public, deterministic Model Context Protocol server covering all 13,364+ California Residential Care Facilities for the Elderly (RCFEs) with daily CDSS licensing records, Title 22 Type A/B citations, PostGIS radius search, and DHCS Medi-Cal Assisted Living Waiver (ALW) eligibility.",
     websiteUrl: cleanBase,
@@ -25,7 +25,7 @@ export function buildMcpServerCard(baseUrl: string): Record<string, unknown> {
       },
     ],
     _meta: {
-      "com.seniorshomesafetychecklist.rcfe/discovery": {
+      "com.californiaresidentialcarefacility/discovery": {
         apiCatalog: `${cleanBase}/.well-known/api-catalog`,
         llmsTxt: `${cleanBase}/llms.txt`,
         openApi: `${cleanBase}/openapi.json`,

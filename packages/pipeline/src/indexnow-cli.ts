@@ -25,7 +25,7 @@ async function main(): Promise<void> {
   const limitArg = process.argv.find((a) => a.startsWith("--facility-limit="));
   const facilityLimit = limitArg ? Number(limitArg.split("=")[1]) : 500;
 
-  const baseUrl = process.env.PUBLIC_BASE_URL ?? "https://rcfe.seniorshomesafetychecklist.com";
+  const baseUrl = process.env.PUBLIC_BASE_URL ?? "https://californiaresidentialcarefacility.com";
   const key = process.env.INDEXNOW_KEY?.trim();
 
   if (!key) {

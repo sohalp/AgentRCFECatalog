@@ -10,7 +10,7 @@ You do **not** need your Mac turned on for this to stay online or stay up to dat
 
 | Piece | Service | What It Does | Link / Location | Cost |
 | --- | --- | --- | --- | --- |
-| **Live Website & Remote MCP** | **Cloudflare Workers** | Serves the human web directory, Markdown mirrors, REST API, sitemaps, AND the Remote MCP server from one global edge URL. | https://rcfe.seniorshomesafetychecklist.com | \$0/mo |
+| **Live Website & Remote MCP** | **Cloudflare Workers** | Serves the human web directory, Markdown mirrors, REST API, sitemaps, AND the Remote MCP server from one global edge URL. | https://californiaresidentialcarefacility.com | \$0/mo |
 | **Cloud Database** | **Neon (PostgreSQL + PostGIS)** | Stores all `13,364` facilities, `101k+` visits, `60k+` Title 22 citations, `27k+` complaints, `1,083` Medi-Cal ALW matches, and `13,037` PostGIS map coordinates. | [Neon Console (`ancient-hat-91330618`)](https://console.neon.tech/app/projects/ancient-hat-91330618/) | \$0/mo |
 | **Daily Auto-Updater** | **GitHub Actions** | Wakes up every morning at `13:00 UTC` (~5–6 AM Pacific), downloads fresh CDSS & DHCS files, diffs changes, and geocodes any brand-new addresses into Neon. | [GitHub Repo & Actions](https://github.com/sohalp/AgentRCFECatalog) | \$0/mo |
 | **Usage Analytics** | **PostHog (US Cloud)** | Tracks which AI assistants (Claude, ChatGPT, Perplexity), counties, and specific facilities get queried most (privacy-safe hashed IDs, zero PII). | https://us.posthog.com | \$0/mo |
@@ -24,7 +24,7 @@ You do **not** need your Mac turned on for this to stay online or stay up to dat
 flowchart LR
     CA["California Public Data ($0)\nCDSS CSV + DHCS ALW + US Census"] --> GHA["GitHub Actions\nDaily Sync (13:00 UTC)"]
     GHA --> DB[("Neon PostGIS\n13,364 CA RCFEs")]
-    DB --> Worker["Cloudflare Worker (apps/web)\nrcfe.seniorshomesafetychecklist.com"]
+    DB --> Worker["Cloudflare Worker (apps/web)\ncaliforniaresidentialcarefacility.com"]
     Worker --> Humans["Families & Search Engines\n/, /cities, /guides, /facility/:id, /sitemap.xml"]
     Worker --> Agents["AI Assistants (Claude / ChatGPT / Bots)\n/mcp, /.well-known/mcp/server-card.json, Accept: text/markdown, /llms.txt"]
     Worker -. "async waitUntil()" .-> PH["PostHog Analytics\nDemand & Top Facilities"]
@@ -34,32 +34,32 @@ flowchart LR
 
 ## 3. Your Important Live URLs
 
-- **Human Web Directory & Search:** https://rcfe.seniorshomesafetychecklist.com/
-- **All 534 California City Pages:** https://rcfe.seniorshomesafetychecklist.com/cities (e.g., [/city/rocklin](https://rcfe.seniorshomesafetychecklist.com/city/rocklin))
-- **3 Live-Data California Regulatory Guides (+ `.md` mirrors):** https://rcfe.seniorshomesafetychecklist.com/guides
-- **Remote MCP Server (for Claude.ai / ChatGPT):** https://rcfe.seniorshomesafetychecklist.com/mcp
-- **Official MCP Registry Listing:** `com.seniorshomesafetychecklist.rcfe/california-rcfe-catalog@0.4.0` ([verify live](https://registry.modelcontextprotocol.io/v0/servers?search=california-rcfe-catalog))
-- **MCP Server Card (SEP-2127 Auto-Discovery):** https://rcfe.seniorshomesafetychecklist.com/.well-known/mcp/server-card.json
-- **RFC 9727 API Catalog:** https://rcfe.seniorshomesafetychecklist.com/.well-known/api-catalog
-- **Example Facility Dossier (Human / `Accept: text/markdown`):** https://rcfe.seniorshomesafetychecklist.com/facility/312700311
-- **Example Facility Mirror (AI Markdown, 82.7% smaller):** https://rcfe.seniorshomesafetychecklist.com/facility/312700311.md
-- **AI Readability Index (`/llms.txt`):** https://rcfe.seniorshomesafetychecklist.com/llms.txt
-- **OpenAPI 3.1 REST Spec:** https://rcfe.seniorshomesafetychecklist.com/openapi.json
-- **XML Sitemap Index (Core + 58 Counties + 534 Cities + 7 Facility Shards):** https://rcfe.seniorshomesafetychecklist.com/sitemap.xml
-- **Health Check:** https://rcfe.seniorshomesafetychecklist.com/health
+- **Human Web Directory & Search:** https://californiaresidentialcarefacility.com/
+- **All 534 California City Pages:** https://californiaresidentialcarefacility.com/cities (e.g., [/city/rocklin](https://californiaresidentialcarefacility.com/city/rocklin))
+- **3 Live-Data California Regulatory Guides (+ `.md` mirrors):** https://californiaresidentialcarefacility.com/guides
+- **Remote MCP Server (for Claude.ai / ChatGPT):** https://californiaresidentialcarefacility.com/mcp
+- **Official MCP Registry Listing:** `com.californiaresidentialcarefacility/california-rcfe-catalog@0.4.1` ([verify live](https://registry.modelcontextprotocol.io/v0/servers?search=california-rcfe-catalog))
+- **MCP Server Card (SEP-2127 Auto-Discovery):** https://californiaresidentialcarefacility.com/.well-known/mcp/server-card.json
+- **RFC 9727 API Catalog:** https://californiaresidentialcarefacility.com/.well-known/api-catalog
+- **Example Facility Dossier (Human / `Accept: text/markdown`):** https://californiaresidentialcarefacility.com/facility/312700311
+- **Example Facility Mirror (AI Markdown, 82.7% smaller):** https://californiaresidentialcarefacility.com/facility/312700311.md
+- **AI Readability Index (`/llms.txt`):** https://californiaresidentialcarefacility.com/llms.txt
+- **OpenAPI 3.1 REST Spec:** https://californiaresidentialcarefacility.com/openapi.json
+- **XML Sitemap Index (Core + 58 Counties + 534 Cities + 7 Facility Shards):** https://californiaresidentialcarefacility.com/sitemap.xml
+- **Health Check:** https://californiaresidentialcarefacility.com/health
 
 ---
 
 ## 4. Everyday Owner Playbook (Only the Commands You Actually Need)
 
 ### Check That Everything Is Healthy
-1. Open https://rcfe.seniorshomesafetychecklist.com/health — should return `"status": "ok"` and `"analytics_enabled": true`.
+1. Open https://californiaresidentialcarefacility.com/health — should return `"status": "ok"` and `"analytics_enabled": true`.
 2. Check **GitHub → Actions → Daily California RCFE Data Sync** to confirm daily cloud syncs are green.
 3. Check **PostHog → Activity / Insights** to see `mcp_tool_called`, `facility_viewed`, and `directory_searched` events rolling in.
 
 ### Connect to Claude.ai (Web or Mobile App)
 1. In Claude, go to **Settings → Connectors → Add custom connector**.
-2. Paste `https://rcfe.seniorshomesafetychecklist.com/mcp` (leave OAuth blank).
+2. Paste `https://californiaresidentialcarefacility.com/mcp` (leave OAuth blank).
 3. Ask questions like:
    - *"Find licensed 6-bed senior care homes within 10 miles of Rocklin, CA with zero Type A citations."*
    - *"Which licensed facilities in Sacramento County accept Medi-Cal ALW? Compare the top 3."*
@@ -127,7 +127,7 @@ AgentRCFECatalog/
 ## 6. What's Done vs. What's Waiting (Product Roadmap)
 
 - **Phase 1 — Data & Compliance Engine:** **Done & Running Daily** (`13,364` facilities, `13,037` geocoded, deterministic Title 22 notes, DHCS ALW matching, change-event auditing).
-- **Phase 2 — Multi-Protocol Agent & Web Stack + Agent Discovery Boost:** **Done & Live in Production (v0.4.0)** (SSR web directory, 534 city pages, 3 live-data regulatory guides, `WebSite`+`Dataset`+`LocalBusiness`+`FAQPage` JSON-LD, `.md` mirrors + `Accept: text/markdown` negotiation across all hubs, `/llms.txt`, RFC 9727 `/.well-known/api-catalog`, SEP-2127 MCP Server Card, Official MCP Registry listing, automated daily IndexNow push for Bing & ChatGPT Search, OpenAPI 3.1, WebMCP, Remote `/mcp` with 3 curated prompts, PostHog analytics, sitemaps, `9/9` evals).
+- **Phase 2 — Multi-Protocol Agent & Web Stack + Agent Discovery Boost:** **Done & Live in Production (v0.4.1)** (SSR web directory, 534 city pages, 3 live-data regulatory guides, `WebSite`+`Dataset`+`LocalBusiness`+`FAQPage` JSON-LD, `.md` mirrors + `Accept: text/markdown` negotiation across all hubs, `/llms.txt`, RFC 9727 `/.well-known/api-catalog`, SEP-2127 MCP Server Card, Official MCP Registry listing, automated daily IndexNow push for Bing & ChatGPT Search, OpenAPI 3.1, WebMCP, Remote `/mcp` with 3 curated prompts, PostHog analytics, sitemaps, `9/9` evals).
 - **Phase 3 — Owner Claim Portal, Live Bed Openings & Reviews:** **Intentionally Paused Until Traction** — wait for PostHog to show which counties and facilities families & AI assistants query most, then build owner claiming targeted directly at that proven demand.
 - **Phase 4 — Monetization (Compliant Tours, Operator SaaS, B2B API):** **Future** (all California H&S Code § 1569.47 & Medi-Cal ALW zero-fee guardrails are already encoded in `can_route_paid_leads`).
 

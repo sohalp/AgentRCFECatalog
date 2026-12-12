@@ -9,8 +9,8 @@ import { CALIFORNIA_RCFE_REGULATIONS_GUIDE } from "./guide.js";
 import type { RcfeRepository } from "./repository.js";
 
 export const MCP_SERVER_NAME = "california-rcfe-catalog";
-export const MCP_SERVER_VERSION = "0.4.0";
-export const DEFAULT_PUBLIC_BASE_URL = "https://rcfe.seniorshomesafetychecklist.com";
+export const MCP_SERVER_VERSION = "0.4.1";
+export const DEFAULT_PUBLIC_BASE_URL = "https://californiaresidentialcarefacility.com";
 
 export interface CreateRcfeMcpServerOptions {
   publicBaseUrl?: string;

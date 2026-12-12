@@ -7,6 +7,14 @@
   "workers_dev": false,
   "routes": [
     {
+      "pattern": "californiaresidentialcarefacility.com",
+      "custom_domain": true
+    },
+    {
+      "pattern": "www.californiaresidentialcarefacility.com",
+      "custom_domain": true
+    },
+    {
       "pattern": "rcfe.seniorshomesafetychecklist.com",
       "custom_domain": true
     }
@@ -24,7 +32,7 @@
   },
   "vars": {
     "POSTHOG_HOST": "https://us.i.posthog.com",
-    "PUBLIC_BASE_URL": "https://rcfe.seniorshomesafetychecklist.com",
+    "PUBLIC_BASE_URL": "https://californiaresidentialcarefacility.com",
     "MCP_REGISTRY_AUTH_PUBLIC_KEY": "v=MCPv1; k=ed25519; p=ykEsjuQ3Zvwr6noBMHxsv2b1sjGywGtFvJBNSdVY+RQ=",
     "INDEXNOW_KEY": "e0a4c59ae7d1911a5fd17ccd9406dabd"
   }

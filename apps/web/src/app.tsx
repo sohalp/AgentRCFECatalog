@@ -91,8 +91,24 @@ export function createWebApp(repo: WebRepository, options: CreateWebAppOptions =
       host: options.posthogHost,
     });
 
-  // Security headers across all responses
+  // Security headers across all responses + canonical host 301 redirect (www / legacy subdomain -> apex)
+  const canonicalOrigin = options.baseUrl ? new URL(options.baseUrl).origin : null;
+  const canonicalHost = canonicalOrigin ? new URL(canonicalOrigin).host.toLowerCase() : null;
+
   app.use("*", async (c, next) => {
+    if (canonicalHost && (c.req.method === "GET" || c.req.method === "HEAD")) {
+      const reqUrl = new URL(c.req.url);
+      const reqHost = reqUrl.host.toLowerCase();
+      if (
+        reqHost !== canonicalHost &&
+        reqHost !== "localhost" &&
+        !reqHost.startsWith("localhost:") &&
+        !reqHost.startsWith("127.0.0.1") &&
+        reqUrl.pathname !== "/.well-known/mcp-registry-auth"
+      ) {
+        return c.redirect(`${canonicalOrigin}${reqUrl.pathname}${reqUrl.search}`, 301);
+      }
+    }
     await next();
     c.header("X-Content-Type-Options", "nosniff");
     c.header("Referrer-Policy", "strict-origin-when-cross-origin");
@@ -111,7 +127,7 @@ export function createWebApp(repo: WebRepository, options: CreateWebAppOptions =
     c.json({
       status: "ok",
       service: "california-rcfe-web",
-      version: "0.4.0",
+      version: "0.4.1",
       endpoints: {
         web: "/",
         cities: "/cities",
