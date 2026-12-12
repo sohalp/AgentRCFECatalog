@@ -520,4 +520,91 @@ describe("@rcfe/web SSR, Agent Mirrors, OpenAPI 3.1 & Anti-Slop Contracts", () =
     expect(oldSubRedir.status).toBe(301);
     expect(oldSubRedir.headers.get("location")).toBe("https://californiaresidentialcarefacility.com/facility/312700311");
   });
+
+  it("blocks noisy SEO scrapers and duplicate API/query crawling in robots.txt while keeping live AI assistants open", async () => {
+    const robotsText = await (await app.request("http://localhost:3000/robots.txt")).text();
+
+    // Noisy non-search scrapers explicitly blocked
+    for (const bot of ["MJ12bot", "DataForSeoBot", "AhrefsBot", "SemrushBot", "ElevenlabsCrawler"]) {
+      expect(robotsText).toContain(`User-agent: ${bot}\nDisallow: /`);
+    }
+
+    // Bulk crawlers directed away from duplicate /api/v1/ and query-string permutations
+    expect(robotsText).toContain("User-agent: GPTBot\nAllow: /\nDisallow: /api/v1/\nDisallow: /*?");
+    expect(robotsText).toContain("User-agent: ClaudeBot\nAllow: /\nDisallow: /api/v1/\nDisallow: /*?");
+
+    // Live user-triggered assistants keep full access
+    expect(robotsText).toContain("User-agent: Claude-User\nAllow: /\n");
+    expect(robotsText).toContain("User-agent: ChatGPT-User\nAllow: /\n");
+    expect(robotsText).toContain("User-agent: OAI-SearchBot\nAllow: /\n");
+  });
+
+  it("protects PostHog free tier by dropping SEO scrapers and sampling bulk crawlers while capturing 100% of humans & live AI assistants", async () => {
+    const posthog = await import("../analytics/posthog.js");
+
+    expect(posthog.classifyAgentFamily("Mozilla/5.0 (compatible; GoogleOther)")).toBe("google");
+    expect(posthog.classifyAgentFamily("Mozilla/5.0 (l9scan/2.0; +https://leakix.net)")).toBe("crawler");
+    expect(posthog.classifyTrafficClass("Claude-User")).toBe("ai_assistant");
+    expect(posthog.classifyTrafficClass("Mozilla/5.0 (compatible; GPTBot/1.4; +https://openai.com/gptbot)")).toBe("ai_crawler");
+    expect(posthog.classifyTrafficClass("Mozilla/5.0 (compatible; MJ12bot/v1.4.8)")).toBe("seo_scraper");
+    expect(posthog.classifyTrafficClass("Mozilla/5.0 (compatible; Googlebot/2.1)")).toBe("search_crawler");
+    expect(posthog.classifyTrafficClass("mcpbeat/0.1", "mcpbeat", "mcp_initialize")).toBe("mcp_probe");
+    expect(posthog.classifyTrafficClass("Mozilla/5.0 (Macintosh; Intel Mac OS X) Chrome/131.0.0.0 Safari/537.36")).toBe("human");
+
+    const captured: Array<{ event: string; properties: Record<string, unknown> }> = [];
+    const tracker = posthog.createPostHogTracker({
+      apiKey: "phc_test_key",
+      host: "https://us.i.posthog.com",
+      randomFn: () => 0.5, // Above 0.05 ai_crawler and 0.10 mcp_probe sample rates -> drops sampled bots deterministically
+      fetchImpl: (async (_url: string | URL | Request, init?: RequestInit) => {
+        const parsed = JSON.parse(String(init?.body ?? "{}")) as {
+          event: string;
+          properties: Record<string, unknown>;
+        };
+        captured.push(parsed);
+        return new Response(JSON.stringify({ status: 1 }), { status: 200 });
+      }) as typeof fetch,
+    });
+
+    const baseMeta = { ip: "203.0.113.10", country: "US", region: "CA", origin: null };
+
+    // 1. SEO scraper -> always dropped (0%)
+    tracker.capture("facility_viewed", { channel: "html" }, { ...baseMeta, userAgent: "Mozilla/5.0 (compatible; MJ12bot/v1.4.8)" });
+    // 2. Synthetic MCP probe tool -> always dropped (0%)
+    tracker.capture("mcp_tool_called", { tool_name: "__verifymcp_auth_probe_123" }, { ...baseMeta, userAgent: "Go-http-client/2.0" });
+    // 3. Bulk AI crawler with random=0.5 (> 0.05) -> dropped by sampling
+    tracker.capture("facility_viewed", { channel: "markdown" }, { ...baseMeta, userAgent: "Mozilla/5.0 (compatible; GPTBot/1.4; +https://openai.com/gptbot)" });
+    // 4. Live human browser -> captured at 100%
+    tracker.capture("facility_viewed", { channel: "html" }, { ...baseMeta, userAgent: "Mozilla/5.0 (Macintosh; Intel Mac OS X) Chrome/131.0.0.0 Safari/537.36" });
+    // 5. Live AI assistant MCP call -> captured at 100%
+    tracker.capture("mcp_tool_called", { tool_name: "search_rcfes" }, { ...baseMeta, userAgent: "Claude-User" });
+    // 6. Googlebot -> captured at 100%
+    tracker.capture("facility_viewed", { channel: "html" }, { ...baseMeta, userAgent: "Mozilla/5.0 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)" });
+
+    await new Promise((r) => setTimeout(r, 20));
+    expect(captured).toHaveLength(3);
+    expect(captured.map((e) => e.properties["traffic_class"])).toEqual([
+      "human",
+      "ai_assistant",
+      "search_crawler",
+    ]);
+    expect(captured.every((e) => e.properties["sample_rate"] === 1)).toBe(true);
+
+    // Verify ai_crawler IS captured with sample_rate=0.05 when randomFn < 0.05
+    const sampledCaptured: Array<{ properties: Record<string, unknown> }> = [];
+    const sampledTracker = posthog.createPostHogTracker({
+      apiKey: "phc_test_key",
+      host: "https://us.i.posthog.com",
+      randomFn: () => 0.01,
+      fetchImpl: (async (_url: string | URL | Request, init?: RequestInit) => {
+        sampledCaptured.push(JSON.parse(String(init?.body ?? "{}")));
+        return new Response(JSON.stringify({ status: 1 }), { status: 200 });
+      }) as typeof fetch,
+    });
+    sampledTracker.capture("facility_viewed", { channel: "html" }, { ...baseMeta, userAgent: "Mozilla/5.0 (compatible; ClaudeBot/1.0)" });
+    await new Promise((r) => setTimeout(r, 20));
+    expect(sampledCaptured).toHaveLength(1);
+    expect(sampledCaptured[0]!.properties["traffic_class"]).toBe("ai_crawler");
+    expect(sampledCaptured[0]!.properties["sample_rate"]).toBe(0.05);
+  });
 });

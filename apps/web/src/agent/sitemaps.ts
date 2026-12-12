@@ -13,20 +13,18 @@ function escapeXml(value: string): string {
 export function renderRobotsTxt(baseUrl: string): string {
   return `# California RCFE Catalog — Open Public Licensing & Compliance Directory
 # Search engines and AI assistants are explicitly welcome.
+# Bulk crawlers are directed to canonical HTML & Markdown pages rather than duplicate JSON API or query-string permutations.
 User-agent: *
 Content-Signal: search=yes, ai-input=yes, ai-train=yes
 Allow: /
+Disallow: /api/v1/
+Disallow: /*?
 
+# Live user-triggered AI assistants (full access including API & search)
 User-agent: OAI-SearchBot
 Allow: /
 
 User-agent: ChatGPT-User
-Allow: /
-
-User-agent: GPTBot
-Allow: /
-
-User-agent: ClaudeBot
 Allow: /
 
 User-agent: Claude-SearchBot
@@ -35,29 +33,82 @@ Allow: /
 User-agent: Claude-User
 Allow: /
 
-User-agent: PerplexityBot
-Allow: /
-
 User-agent: Perplexity-User
 Allow: /
 
+# AI training/indexing crawlers & search engines (canonical pages + .md mirrors; skip /api/v1/ & query permutations)
+User-agent: GPTBot
+Allow: /
+Disallow: /api/v1/
+Disallow: /*?
+
+User-agent: ClaudeBot
+Allow: /
+Disallow: /api/v1/
+Disallow: /*?
+
+User-agent: PerplexityBot
+Allow: /
+Disallow: /api/v1/
+Disallow: /*?
+
 User-agent: Google-Extended
 Allow: /
+Disallow: /api/v1/
+Disallow: /*?
 
 User-agent: Applebot-Extended
 Allow: /
+Disallow: /api/v1/
+Disallow: /*?
 
 User-agent: DuckAssistBot
 Allow: /
+Disallow: /api/v1/
+Disallow: /*?
 
 User-agent: Bingbot
 Allow: /
+Disallow: /api/v1/
+Disallow: /*?
 
 User-agent: Amazonbot
 Allow: /
+Disallow: /api/v1/
+Disallow: /*?
 
 User-agent: Meta-ExternalAgent
 Allow: /
+Disallow: /api/v1/
+Disallow: /*?
+
+# Non-search SEO & bulk scrapers blocked to protect $0 public infrastructure
+User-agent: MJ12bot
+Disallow: /
+
+User-agent: DataForSeoBot
+Disallow: /
+
+User-agent: AhrefsBot
+Disallow: /
+
+User-agent: SemrushBot
+Disallow: /
+
+User-agent: DotBot
+Disallow: /
+
+User-agent: BLEXBot
+Disallow: /
+
+User-agent: ElevenlabsCrawler
+Disallow: /
+
+User-agent: Bytespider
+Disallow: /
+
+User-agent: PetalBot
+Disallow: /
 
 Sitemap: ${baseUrl}/sitemap.xml
 `;
