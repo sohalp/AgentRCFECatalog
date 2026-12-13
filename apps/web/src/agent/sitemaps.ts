@@ -82,6 +82,11 @@ Allow: /
 Disallow: /api/v1/
 Disallow: /*?
 
+User-agent: Meta-WebIndexer
+Allow: /
+Disallow: /api/v1/
+Disallow: /*?
+
 # Non-search SEO & bulk scrapers blocked to protect $0 public infrastructure
 User-agent: MJ12bot
 Disallow: /

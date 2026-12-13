@@ -532,6 +532,13 @@ describe("@rcfe/web SSR, Agent Mirrors, OpenAPI 3.1 & Anti-Slop Contracts", () =
     // Bulk crawlers directed away from duplicate /api/v1/ and query-string permutations
     expect(robotsText).toContain("User-agent: GPTBot\nAllow: /\nDisallow: /api/v1/\nDisallow: /*?");
     expect(robotsText).toContain("User-agent: ClaudeBot\nAllow: /\nDisallow: /api/v1/\nDisallow: /*?");
+    expect(robotsText).toContain("User-agent: Meta-WebIndexer\nAllow: /\nDisallow: /api/v1/\nDisallow: /*?");
+
+    // Lightweight cached favicon avoids 404 noise
+    const favRes = await app.request("http://localhost:3000/favicon.ico");
+    expect(favRes.status).toBe(200);
+    expect(favRes.headers.get("content-type")).toContain("image/svg+xml");
+    expect(favRes.headers.get("cache-control")).toContain("s-maxage=604800");
 
     // Live user-triggered assistants keep full access
     expect(robotsText).toContain("User-agent: Claude-User\nAllow: /\n");
@@ -546,6 +553,9 @@ describe("@rcfe/web SSR, Agent Mirrors, OpenAPI 3.1 & Anti-Slop Contracts", () =
     expect(posthog.classifyAgentFamily("Mozilla/5.0 (l9scan/2.0; +https://leakix.net)")).toBe("crawler");
     expect(posthog.classifyTrafficClass("Claude-User")).toBe("ai_assistant");
     expect(posthog.classifyTrafficClass("Mozilla/5.0 (compatible; GPTBot/1.4; +https://openai.com/gptbot)")).toBe("ai_crawler");
+    expect(posthog.classifyTrafficClass("Mozilla/5.0 (compatible; meta-webindexer/1.1 (+https://developers.facebook.com/docs/sharing/webmasters/crawler))")).toBe("ai_crawler");
+    expect(posthog.classifyTrafficClass("RiverBot/1.0 (+https://river.ai/bot)")).toBe("ai_crawler");
+    expect(posthog.classifyTrafficClass("Mozilla/5.0 (compatible; KeenableBot/1.0; +https://keenable.ai/bot)")).toBe("ai_crawler");
     expect(posthog.classifyTrafficClass("Mozilla/5.0 (compatible; MJ12bot/v1.4.8)")).toBe("seo_scraper");
     expect(posthog.classifyTrafficClass("Mozilla/5.0 (compatible; Googlebot/2.1)")).toBe("search_crawler");
     expect(posthog.classifyTrafficClass("mcpbeat/0.1", "mcpbeat", "mcp_initialize")).toBe("mcp_probe");

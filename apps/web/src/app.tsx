@@ -115,11 +115,19 @@ export function createWebApp(repo: WebRepository, options: CreateWebAppOptions =
     c.header("X-Frame-Options", "DENY");
   });
 
-  // Static design-system CSS
+  // Static design-system CSS & cached lightweight SVG favicon (avoids noisy /favicon.ico 404s)
   app.get("/assets/styles.css", (c) => {
     c.header("Content-Type", "text/css; charset=utf-8");
     c.header("Cache-Control", "public, max-age=86400, s-maxage=86400");
     return c.body(DESIGN_SYSTEM_CSS);
+  });
+
+  app.get("/favicon.ico", (c) => {
+    c.header("Content-Type", "image/svg+xml; charset=utf-8");
+    c.header("Cache-Control", "public, max-age=604800, s-maxage=604800");
+    return c.body(
+      `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><rect width="32" height="32" rx="6" fill="#0f3d5e"/><path d="M16 7l9 7v11h-6v-6h-6v6H7V14l9-7z" fill="#ffffff"/></svg>`,
+    );
   });
 
   // Health endpoint

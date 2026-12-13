@@ -54,8 +54,11 @@ const AI_CRAWLER_PATTERNS = [
   "google-extended",
   "applebot-extended",
   "meta-externalagent",
+  "meta-webindexer",
   "amazonbot",
   "duckassistbot",
+  "riverbot",
+  "keenablebot",
 ];
 
 const SEARCH_CRAWLER_PATTERNS = ["googlebot", "googleother", "bingbot", "applebot"];
