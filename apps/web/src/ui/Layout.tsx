@@ -76,6 +76,10 @@ export function Layout(props: PropsWithChildren<LayoutProps>) {
             <div>
               <a href="/cities">Cities</a> &middot; <a href="/guides">Guides</a> &middot;{" "}
               <a href="/llms.txt">llms.txt</a> &middot; <a href="/.well-known/mcp/server-card.json">MCP Card</a>{" "}
+              &middot;{" "}
+              <a href="https://glama.ai/mcp/connectors/com.californiaresidentialcarefacility/california-rcfe-catalog">
+                Glama Connector
+              </a>{" "}
               &middot; <a href="/openapi.json">OpenAPI 3.1</a>
             </div>
           </div>
