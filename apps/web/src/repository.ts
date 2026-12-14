@@ -60,41 +60,81 @@ export function formatCityDisplayName(upperCity: string): string {
     .replace(/\b([a-z])/g, (m) => m.toUpperCase());
 }
 
-export function createPostgresWebRepository(db: QueryDbClient): WebRepository {
+interface TtlCacheEntry<T> {
+  value: T;
+  expiresAt: number;
+}
+
+function createBoundedTtlCache<T>(ttlMs: number, maxEntries = 64) {
+  const store = new Map<string, TtlCacheEntry<T>>();
+  return async (key: string, loader: () => Promise<T>): Promise<T> => {
+    if (ttlMs <= 0) return loader();
+    const now = Date.now();
+    const hit = store.get(key);
+    if (hit && hit.expiresAt > now) {
+      return hit.value;
+    }
+    const value = await loader();
+    if (store.size >= maxEntries) {
+      const oldestKey = store.keys().next().value;
+      if (oldestKey !== undefined) store.delete(oldestKey);
+    }
+    store.set(key, { value, expiresAt: now + ttlMs });
+    return value;
+  };
+}
+
+export function createPostgresWebRepository(
+  db: QueryDbClient,
+  options: { summaryCacheTtlMs?: number } = {},
+): WebRepository {
+  // CDSS sync runs once daily; caching low-cardinality catalog aggregates for 15 min
+  // cuts redundant full-table aggregate queries on /, /guides, /llms.txt, and /cities.
+  const ttlMs = options.summaryCacheTtlMs ?? 15 * 60 * 1000;
+  const cachedCountySummary = createBoundedTtlCache<CountyCatalogSummary>(ttlMs, 64);
+  const cachedActiveCities = createBoundedTtlCache<CityDirectoryRow[]>(ttlMs, 4);
+  const cachedTopCounties = createBoundedTtlCache<CountyDirectoryEntry[]>(ttlMs, 4);
+  const cachedFacilityCount = createBoundedTtlCache<number>(ttlMs, 2);
+
   return {
     searchFacilitiesPage: (filter) => searchFacilitiesPage(db, filter),
     getCanonicalFacilityByNumber: (id) => getCanonicalFacilityByNumber(db, id),
     getDetailedFacilityProfile: (id) => getDetailedFacilityProfile(db, id),
     compareFacilities: (ids) => compareFacilities(db, ids),
-    getCountyCatalogSummary: (county) => getCountyCatalogSummary(db, county),
-    listActiveCities: (limit = 1000) => listActiveCities(db, limit),
+    getCountyCatalogSummary: (county) => {
+      const key = county ? county.trim().toUpperCase() : "__STATEWIDE__";
+      return cachedCountySummary(key, () => getCountyCatalogSummary(db, county));
+    },
+    listActiveCities: (limit = 1000) =>
+      cachedActiveCities(String(limit), () => listActiveCities(db, limit)),
     getCityCatalogSummaryBySlug: (slug) => getCityCatalogSummaryBySlug(db, slug),
-    countAllFacilities: () => countAllFacilities(db),
+    countAllFacilities: () => cachedFacilityCount("all", () => countAllFacilities(db)),
     listFacilitySitemapPage: (pageIndex, pageSize = 2000) =>
       listFacilitySitemapPage(db, pageIndex, pageSize),
-    async listTopCounties(limit = 58) {
-      const rows = await db
-        .select({
-          county: facilities.county,
-          total: sql<number>`COUNT(*)::int`,
-          licensed: sql<number>`COUNT(*) FILTER (WHERE ${facilities.licenseStatus} = 'Licensed')::int`,
-          alwLicensed: sql<number>`COUNT(*) FILTER (WHERE ${facilities.licenseStatus} = 'Licensed' AND ${facilities.acceptsAlwMediCal} = true)::int`,
-        })
-        .from(facilities)
-        .where(sql`${facilities.county} IS NOT NULL`)
-        .groupBy(facilities.county)
-        .orderBy(desc(sql`COUNT(*) FILTER (WHERE ${facilities.licenseStatus} = 'Licensed')`))
-        .limit(limit);
+    listTopCounties: (limit = 58) =>
+      cachedTopCounties(String(limit), async () => {
+        const rows = await db
+          .select({
+            county: facilities.county,
+            total: sql<number>`COUNT(*)::int`,
+            licensed: sql<number>`COUNT(*) FILTER (WHERE ${facilities.licenseStatus} = 'Licensed')::int`,
+            alwLicensed: sql<number>`COUNT(*) FILTER (WHERE ${facilities.licenseStatus} = 'Licensed' AND ${facilities.acceptsAlwMediCal} = true)::int`,
+          })
+          .from(facilities)
+          .where(sql`${facilities.county} IS NOT NULL`)
+          .groupBy(facilities.county)
+          .orderBy(desc(sql`COUNT(*) FILTER (WHERE ${facilities.licenseStatus} = 'Licensed')`))
+          .limit(limit);
 
-      return rows
-        .filter((r): r is typeof r & { county: string } => r.county !== null)
-        .map((r) => ({
-          county: r.county,
-          slug: countyToSlug(r.county),
-          total: r.total,
-          licensed: r.licensed,
-          alwLicensed: r.alwLicensed,
-        }));
-    },
+        return rows
+          .filter((r): r is typeof r & { county: string } => r.county !== null)
+          .map((r) => ({
+            county: r.county,
+            slug: countyToSlug(r.county),
+            total: r.total,
+            licensed: r.licensed,
+            alwLicensed: r.alwLicensed,
+          }));
+      }),
   };
 }

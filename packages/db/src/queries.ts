@@ -197,9 +197,47 @@ export async function resolveLocationCenter(
   return null;
 }
 
+const CANONICAL_FACILITY_COLUMNS = {
+  cdssFacilityNumber: facilities.cdssFacilityNumber,
+  name: facilities.name,
+  licenseStatus: facilities.licenseStatus,
+  licenseFirstDate: facilities.licenseFirstDate,
+  closedDate: facilities.closedDate,
+  facilityType: facilities.facilityType,
+  capacity: facilities.capacity,
+  acceptsAlwMediCal: facilities.acceptsAlwMediCal,
+  licensee: facilities.licensee,
+  administrator: facilities.administrator,
+  phone: facilities.phone,
+  regionalOffice: facilities.regionalOffice,
+  address: facilities.address,
+  city: facilities.city,
+  county: facilities.county,
+  state: facilities.state,
+  zip: facilities.zip,
+  lat: facilities.lat,
+  lng: facilities.lng,
+  lastVisitDate: facilities.lastVisitDate,
+  totalVisits: facilities.totalVisits,
+  inspectTypeA: facilities.inspectTypeA,
+  inspectTypeB: facilities.inspectTypeB,
+  otherTypeA: facilities.otherTypeA,
+  otherTypeB: facilities.otherTypeB,
+  complaintTypeA: facilities.complaintTypeA,
+  complaintTypeB: facilities.complaintTypeB,
+  substantiatedAllegations: facilities.substantiatedAllegations,
+  inconclusiveAllegations: facilities.inconclusiveAllegations,
+  unsubstantiatedAllegations: facilities.unsubstantiatedAllegations,
+  lastVerifiedAt: facilities.lastVerifiedAt,
+} as const;
+
+type CanonicalFacilityDbRow = {
+  [K in keyof typeof CANONICAL_FACILITY_COLUMNS]: (typeof facilities.$inferSelect)[K];
+};
+
 async function hydrateCanonicalFacilities(
   db: QueryDbClient,
-  rows: Array<{ row: typeof facilities.$inferSelect; distanceMiles: number | null }>,
+  rows: Array<{ row: CanonicalFacilityDbRow; distanceMiles: number | null }>,
 ): Promise<FacilitySearchHit[]> {
   if (rows.length === 0) return [];
 
@@ -225,7 +263,12 @@ async function hydrateCanonicalFacilities(
         typeBCount: complaints.typeBCount,
       })
       .from(complaints)
-      .where(inArray(complaints.cdssFacilityNumber, ids)),
+      .where(
+        and(
+          inArray(complaints.cdssFacilityNumber, ids),
+          sql`${complaints.complaintDate} >= (CURRENT_DATE - INTERVAL '3 years')`,
+        ),
+      ),
   ]);
 
   const citationsByFacility = new Map<string, Array<{ rawCode: string; pocDate: string | null }>>();
@@ -289,7 +332,7 @@ export async function getCanonicalFacilityByNumber(
 ): Promise<CanonicalFacility | null> {
   const normalizedId = normalizeFacilityNumber(cdssFacilityNumber);
   const [row] = await db
-    .select()
+    .select(CANONICAL_FACILITY_COLUMNS)
     .from(facilities)
     .where(eq(facilities.cdssFacilityNumber, normalizedId))
     .limit(1);
@@ -305,10 +348,22 @@ export async function getDetailedFacilityProfile(
   cdssFacilityNumber: string,
 ): Promise<DetailedFacilityProfile | null> {
   const normalizedId = normalizeFacilityNumber(cdssFacilityNumber);
-  const facility = await getCanonicalFacilityByNumber(db, normalizedId);
-  if (!facility) return null;
 
-  const [recentInspections, recentComplaints] = await Promise.all([
+  // Single parallel roundtrip (4 narrow queries instead of 5 queries across 2 waterfalls with duplicate complaints fetch)
+  const [facilityRows, facilityCitations, recentInspections, allRecentComplaints] = await Promise.all([
+    db
+      .select(CANONICAL_FACILITY_COLUMNS)
+      .from(facilities)
+      .where(eq(facilities.cdssFacilityNumber, normalizedId))
+      .limit(1),
+    db
+      .select({
+        rawCode: citations.rawCode,
+        pocDate: citations.pocDate,
+      })
+      .from(citations)
+      .where(eq(citations.cdssFacilityNumber, normalizedId))
+      .orderBy(asc(citations.ordinal)),
     db
       .select({
         visitDate: inspections.visitDate,
@@ -331,14 +386,27 @@ export async function getDetailedFacilityProfile(
       .from(complaints)
       .where(eq(complaints.cdssFacilityNumber, normalizedId))
       .orderBy(desc(complaints.complaintDate))
-      .limit(25),
+      .limit(50),
   ]);
+
+  const row = facilityRows[0];
+  if (!row) return null;
+
+  const facility = serializeCanonicalFacility(
+    {
+      ...row,
+      licenseStatus: row.licenseStatus as NormalizedLicenseStatus,
+      facilityType: row.facilityType as FacilityTypeCode,
+    },
+    facilityCitations,
+    allRecentComplaints,
+  );
 
   return {
     facility,
     statusWarning: buildStatusWarning(facility.license_status),
     recentInspections,
-    recentComplaints,
+    recentComplaints: allRecentComplaints.slice(0, 25),
   };
 }
 
@@ -355,7 +423,7 @@ export async function compareFacilities(
   }
 
   const rows = await db
-    .select()
+    .select(CANONICAL_FACILITY_COLUMNS)
     .from(facilities)
     .where(inArray(facilities.cdssFacilityNumber, requestedIds));
 
@@ -506,7 +574,7 @@ export async function searchFacilitiesPage(
       .where(whereClause),
     db
       .select({
-        row: facilities,
+        row: CANONICAL_FACILITY_COLUMNS,
         distanceMiles: distanceExpr,
       })
       .from(facilities)
@@ -542,29 +610,30 @@ export async function getCountyCatalogSummary(
   const normCounty = normalizeCounty(county);
   const whereClause = normCounty ? eq(facilities.county, normCounty) : undefined;
 
-  const [totalsRow] = await db
-    .select({
-      totalFacilities: sql<number>`COUNT(*)::int`,
-      licensed: sql<number>`COUNT(*) FILTER (WHERE ${facilities.licenseStatus} = 'Licensed')::int`,
-      probation: sql<number>`COUNT(*) FILTER (WHERE ${facilities.licenseStatus} = 'Probation')::int`,
-      pending: sql<number>`COUNT(*) FILTER (WHERE ${facilities.licenseStatus} = 'Pending')::int`,
-      closed: sql<number>`COUNT(*) FILTER (WHERE ${facilities.licenseStatus} = 'Closed')::int`,
-      smallBoardAndCareLicensed: sql<number>`COUNT(*) FILTER (WHERE ${facilities.licenseStatus} = 'Licensed' AND ${facilities.facilityType} = 'RCFE_SMALL_BOARD_AND_CARE')::int`,
-      assistedLivingLicensed: sql<number>`COUNT(*) FILTER (WHERE ${facilities.licenseStatus} = 'Licensed' AND ${facilities.facilityType} = 'RCFE_ASSISTED_LIVING')::int`,
-      ccrcLicensed: sql<number>`COUNT(*) FILTER (WHERE ${facilities.licenseStatus} = 'Licensed' AND ${facilities.facilityType} = 'RCFE_CONTINUING_CARE_RETIREMENT_COMMUNITY')::int`,
-      alwParticipants: sql<number>`COUNT(*) FILTER (WHERE ${facilities.acceptsAlwMediCal} = true)::int`,
-      alwLicensed: sql<number>`COUNT(*) FILTER (WHERE ${facilities.licenseStatus} = 'Licensed' AND ${facilities.acceptsAlwMediCal} = true)::int`,
-      geocoded: sql<number>`COUNT(*) FILTER (WHERE ${facilities.geom} IS NOT NULL)::int`,
-    })
-    .from(facilities)
-    .where(whereClause);
-
-  const [lastSync] = await db
-    .select({ finishedAt: syncRuns.finishedAt })
-    .from(syncRuns)
-    .where(and(eq(syncRuns.jobType, "cdss_csv"), eq(syncRuns.status, "succeeded")))
-    .orderBy(desc(syncRuns.finishedAt))
-    .limit(1);
+  const [[totalsRow], [lastSync]] = await Promise.all([
+    db
+      .select({
+        totalFacilities: sql<number>`COUNT(*)::int`,
+        licensed: sql<number>`COUNT(*) FILTER (WHERE ${facilities.licenseStatus} = 'Licensed')::int`,
+        probation: sql<number>`COUNT(*) FILTER (WHERE ${facilities.licenseStatus} = 'Probation')::int`,
+        pending: sql<number>`COUNT(*) FILTER (WHERE ${facilities.licenseStatus} = 'Pending')::int`,
+        closed: sql<number>`COUNT(*) FILTER (WHERE ${facilities.licenseStatus} = 'Closed')::int`,
+        smallBoardAndCareLicensed: sql<number>`COUNT(*) FILTER (WHERE ${facilities.licenseStatus} = 'Licensed' AND ${facilities.facilityType} = 'RCFE_SMALL_BOARD_AND_CARE')::int`,
+        assistedLivingLicensed: sql<number>`COUNT(*) FILTER (WHERE ${facilities.licenseStatus} = 'Licensed' AND ${facilities.facilityType} = 'RCFE_ASSISTED_LIVING')::int`,
+        ccrcLicensed: sql<number>`COUNT(*) FILTER (WHERE ${facilities.licenseStatus} = 'Licensed' AND ${facilities.facilityType} = 'RCFE_CONTINUING_CARE_RETIREMENT_COMMUNITY')::int`,
+        alwParticipants: sql<number>`COUNT(*) FILTER (WHERE ${facilities.acceptsAlwMediCal} = true)::int`,
+        alwLicensed: sql<number>`COUNT(*) FILTER (WHERE ${facilities.licenseStatus} = 'Licensed' AND ${facilities.acceptsAlwMediCal} = true)::int`,
+        geocoded: sql<number>`COUNT(*) FILTER (WHERE ${facilities.geom} IS NOT NULL)::int`,
+      })
+      .from(facilities)
+      .where(whereClause),
+    db
+      .select({ finishedAt: syncRuns.finishedAt })
+      .from(syncRuns)
+      .where(and(eq(syncRuns.jobType, "cdss_csv"), eq(syncRuns.status, "succeeded")))
+      .orderBy(desc(syncRuns.finishedAt))
+      .limit(1),
+  ]);
 
   return {
     scopeCounty: normCounty,
@@ -670,35 +739,36 @@ export async function getCityCatalogSummaryBySlug(
   const slug = slugifyPlaceName(rawSlug);
   if (!slug) return null;
 
-  const [row] = await db
-    .select({
-      city: sql<string | null>`MIN(UPPER(TRIM(${facilities.city})))`,
-      primaryCounty: sql<string | null>`MODE() WITHIN GROUP (ORDER BY ${facilities.county})`,
-      totalFacilities: sql<number>`COUNT(*)::int`,
-      licensed: sql<number>`COUNT(*) FILTER (WHERE ${facilities.licenseStatus} = 'Licensed')::int`,
-      probation: sql<number>`COUNT(*) FILTER (WHERE ${facilities.licenseStatus} = 'Probation')::int`,
-      pending: sql<number>`COUNT(*) FILTER (WHERE ${facilities.licenseStatus} = 'Pending')::int`,
-      closed: sql<number>`COUNT(*) FILTER (WHERE ${facilities.licenseStatus} = 'Closed')::int`,
-      smallBoardAndCareLicensed: sql<number>`COUNT(*) FILTER (WHERE ${facilities.licenseStatus} = 'Licensed' AND ${facilities.facilityType} = 'RCFE_SMALL_BOARD_AND_CARE')::int`,
-      assistedLivingLicensed: sql<number>`COUNT(*) FILTER (WHERE ${facilities.licenseStatus} = 'Licensed' AND ${facilities.facilityType} = 'RCFE_ASSISTED_LIVING')::int`,
-      ccrcLicensed: sql<number>`COUNT(*) FILTER (WHERE ${facilities.licenseStatus} = 'Licensed' AND ${facilities.facilityType} = 'RCFE_CONTINUING_CARE_RETIREMENT_COMMUNITY')::int`,
-      alwLicensed: sql<number>`COUNT(*) FILTER (WHERE ${facilities.licenseStatus} = 'Licensed' AND ${facilities.acceptsAlwMediCal} = true)::int`,
-      zeroTypeALicensed: sql<number>`COUNT(*) FILTER (WHERE ${facilities.licenseStatus} = 'Licensed' AND (${facilities.inspectTypeA} + ${facilities.otherTypeA} + ${facilities.complaintTypeA}) = 0)::int`,
-      geocoded: sql<number>`COUNT(*) FILTER (WHERE ${facilities.geom} IS NOT NULL)::int`,
-    })
-    .from(facilities)
-    .where(and(sql`${facilities.city} IS NOT NULL`, sql`${CITY_SLUG_SQL} = ${slug}`));
+  const [[row], [lastSync]] = await Promise.all([
+    db
+      .select({
+        city: sql<string | null>`MIN(UPPER(TRIM(${facilities.city})))`,
+        primaryCounty: sql<string | null>`MODE() WITHIN GROUP (ORDER BY ${facilities.county})`,
+        totalFacilities: sql<number>`COUNT(*)::int`,
+        licensed: sql<number>`COUNT(*) FILTER (WHERE ${facilities.licenseStatus} = 'Licensed')::int`,
+        probation: sql<number>`COUNT(*) FILTER (WHERE ${facilities.licenseStatus} = 'Probation')::int`,
+        pending: sql<number>`COUNT(*) FILTER (WHERE ${facilities.licenseStatus} = 'Pending')::int`,
+        closed: sql<number>`COUNT(*) FILTER (WHERE ${facilities.licenseStatus} = 'Closed')::int`,
+        smallBoardAndCareLicensed: sql<number>`COUNT(*) FILTER (WHERE ${facilities.licenseStatus} = 'Licensed' AND ${facilities.facilityType} = 'RCFE_SMALL_BOARD_AND_CARE')::int`,
+        assistedLivingLicensed: sql<number>`COUNT(*) FILTER (WHERE ${facilities.licenseStatus} = 'Licensed' AND ${facilities.facilityType} = 'RCFE_ASSISTED_LIVING')::int`,
+        ccrcLicensed: sql<number>`COUNT(*) FILTER (WHERE ${facilities.licenseStatus} = 'Licensed' AND ${facilities.facilityType} = 'RCFE_CONTINUING_CARE_RETIREMENT_COMMUNITY')::int`,
+        alwLicensed: sql<number>`COUNT(*) FILTER (WHERE ${facilities.licenseStatus} = 'Licensed' AND ${facilities.acceptsAlwMediCal} = true)::int`,
+        zeroTypeALicensed: sql<number>`COUNT(*) FILTER (WHERE ${facilities.licenseStatus} = 'Licensed' AND (${facilities.inspectTypeA} + ${facilities.otherTypeA} + ${facilities.complaintTypeA}) = 0)::int`,
+        geocoded: sql<number>`COUNT(*) FILTER (WHERE ${facilities.geom} IS NOT NULL)::int`,
+      })
+      .from(facilities)
+      .where(and(sql`${facilities.city} IS NOT NULL`, sql`${CITY_SLUG_SQL} = ${slug}`)),
+    db
+      .select({ finishedAt: syncRuns.finishedAt })
+      .from(syncRuns)
+      .where(and(eq(syncRuns.jobType, "cdss_csv"), eq(syncRuns.status, "succeeded")))
+      .orderBy(desc(syncRuns.finishedAt))
+      .limit(1),
+  ]);
 
   if (!row || !row.city || row.totalFacilities === 0) {
     return null;
   }
-
-  const [lastSync] = await db
-    .select({ finishedAt: syncRuns.finishedAt })
-    .from(syncRuns)
-    .where(and(eq(syncRuns.jobType, "cdss_csv"), eq(syncRuns.status, "succeeded")))
-    .orderBy(desc(syncRuns.finishedAt))
-    .limit(1);
 
   return {
     city: row.city,

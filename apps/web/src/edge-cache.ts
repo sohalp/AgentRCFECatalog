@@ -94,14 +94,17 @@ export async function withEdgeCache(
     return fresh;
   }
 
-  // Clone once for cache storage (stashing Vary so caches.default reliably stores the entry)
+  // Buffer body once into an ArrayBuffer instead of teeing ReadableStreams via fresh.clone()
+  // (lower V8 CPU overhead inside Cloudflare Workers Free 10ms CPU limit).
+  const bodyBuffer = await fresh.arrayBuffer();
+
   const cacheHeaders = new Headers(fresh.headers);
   const originalVary = cacheHeaders.get("vary");
   if (originalVary) {
     cacheHeaders.set("x-rcfe-vary", originalVary);
     cacheHeaders.delete("vary");
   }
-  const toStore = new Response(fresh.clone().body, {
+  const toStore = new Response(bodyBuffer, {
     status: fresh.status,
     statusText: fresh.statusText,
     headers: cacheHeaders,
@@ -116,7 +119,7 @@ export async function withEdgeCache(
 
   const clientHeaders = new Headers(fresh.headers);
   clientHeaders.set("X-Edge-Cache", "MISS");
-  return new Response(fresh.body, {
+  return new Response(bodyBuffer, {
     status: fresh.status,
     statusText: fresh.statusText,
     headers: clientHeaders,
