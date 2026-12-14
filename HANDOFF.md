@@ -1,6 +1,6 @@
 # Project Handoff — AgentRCFECatalog
 
-**Last updated:** 2026-12-10  
+**Last updated:** 2026-12-14  
 **Workspace:** `/Users/luna/Dev/AgentRCFECatalog`  
 **Budget constraint:** Strictly **\$0** (local-first & forever-free cloud tiers only)
 
@@ -25,7 +25,19 @@ Phase 1 (Data Engine), Phase 2 (`apps/mcp` + `apps/web`), **permanent \$0 cloud 
   - Health Check: https://californiaresidentialcarefacility.com/health (`version: "0.4.1"`)
 - **Cloud Database (Neon Free PostGIS):** Project `ancient-hat-91330618` (org `org-falling-firefly-87786274`, branch `production`, currently `13,364` CA facilities synced daily) — https://console.neon.tech/app/projects/ancient-hat-91330618/
 - **GitHub & Daily Cloud Sync:** https://github.com/sohalp/AgentRCFECatalog (`DATABASE_URL` Actions secret configured; `.github/workflows/daily-sync.yml` runs daily at `13:00 UTC`; repo description, homepage, and 9 discovery topics configured)
-- **Analytics (PostHog Free Tier — US Cloud):** Active (`analytics_enabled: true` on Worker; tracks `mcp_initialize`, `mcp_tool_called`, `facility_viewed`, `directory_searched`, `city_viewed`, and `guide_viewed` with privacy-safe daily-salted SHA-256 `anon_*` IDs)
+- **Analytics (PostHog Free Tier — US Cloud, Project `802669`):** Active (`analytics_enabled: true` on Worker) with upgraded dashboard **[California RCFE Traffic & AI Demand](https://us.posthog.com/project/802669/dashboard/2495816)** split into **Live Demand & MCP Usage** (`wSlkIv2r`, `GUa8JPkh`, `Y1ZOvvQR`, `fi2giOmo`) and **Catalog Volume & Crawler Indexing**. Worker tags `traffic_class` + `sample_rate`, capturing `100%` of humans, live AI assistants (`Claude-User`, `ChatGPT-User`, `OAI-SearchBot`, `Perplexity-User`), `Googlebot`, and real `mcp_tool_called` calls while dropping SEO scrapers & synthetic `__*` probes (`0%`) and sampling bulk AI crawlers (`5%`, including `meta-webindexer`, `riverbot`, `keenablebot`) and MCP probes / bulk Bingbot (`10%`).
+- **\$0 Infrastructure Hardening (Shipped Dec 12–14):**
+  - **Cloudflare WAF Custom Rules (2/5 free rules active on `californiaresidentialcarefacility.com`):**
+    - Rule `5725c52916c641b98f2107f1cba961a0` — blocks non-search SEO/bulk scrapers (`MJ12bot`, `DataForSeoBot`, `AhrefsBot`, `SemrushBot`, `DotBot`, `BLEXBot`, `ElevenlabsCrawler`, `Bytespider`, `PetalBot`, `l9scan`) at the edge (`403`) before Worker invocation.
+    - Rule `77e67a186fd44d6eb7eb3b7c04f92f34` — blocks vulnerability & secret-file scanner probes (`/.env*`, `/.git`, `/.svn`, `/.codex`, `/wp-admin`, `/wp-login`, `*.php`, `*.sql`, `*.bak`, `*.7z`, `/secrets.json`, `/awsconfig.json`, `/aws-exports.js`) at the edge (`403`).
+  - **Cloudflare Edge Cache (`apps/web/src/edge-cache.ts`):** `caches.default` on public `GET` routes with separate HTML vs. `Accept: text/markdown` keys (`__cf_fmt`), `Vary: Accept` preserved, `s-maxage=14400` (4h) on daily-synced facility/city/county/guide routes, `ArrayBuffer` buffering (no stream teeing), and `/mcp` + `/health` uncached.
+  - **Worker CPU & Neon Egress Tuning (commit `8505765`, Worker version `f142a55e`):** Hoisted Hono router + stateless Neon HTTP client once per Worker isolate (`apps/web/src/worker.ts`) to eliminate `exceededCpu` 503s under Workers Free's 10ms CPU limit; replaced `SELECT *` with explicit 31-column `CANONICAL_FACILITY_COLUMNS` projection (dropping 17 unused columns incl. PostGIS `geom` hex & hashes), collapsed `getDetailedFacilityProfile()` into 1 parallel roundtrip (eliminating duplicate `complaints` query), filtered search complaints to 3 years in SQL (`packages/db/src/queries.ts`); added 15-minute in-isolate TTL cache for daily aggregates (`apps/web/src/repository.ts`); lowered Worker log/trace sampling to `0.1` (`apps/web/wrangler.jsonc`); added cached SVG `/favicon.ico`; tightened `robots.txt` (`Disallow: /api/v1/` and `/*?` for bulk crawlers incl. `Meta-WebIndexer`, `Disallow: /` for SEO scrapers, full `Allow: /` for live AI assistants).
+- **Distribution Status (as of Dec 14):**
+  - **Google Search Console & Bing Webmaster Tools:** Submitted (`Googlebot` ramped 7× overnight to `464` hits on Dec 14; `Bingbot` ~`5k` hits; `GPTBot` and `ClaudeBot` already completed full-catalog crawls).
+  - **Glama:** Live & scored at https://glama.ai/mcp/connectors/com.californiaresidentialcarefacility/california-rcfe-catalog (footer backlink live in `apps/web/src/ui/Layout.tsx`).
+  - **`punkpeye/awesome-remote-mcp-servers`:** [PR #8335](https://github.com/punkpeye/awesome-remote-mcp-servers/pull/8335) open with CI passing (`endpoint-ok`, `has-connector`), awaiting maintainer merge.
+  - **Smithery:** Self-serve submissions sunset Oct 31, 2026 (skipped).
+  - **PulseMCP:** Manual submission form paused; auto-imports from Official MCP Registry once reopened.
 - **Owner Claim Portal (Phase 3):** Intentionally deferred until live public traffic & PostHog data prove demand.
 
 ### Live Data Currently Loaded in Local PostGIS
@@ -59,9 +71,9 @@ Phase 1 (Data Engine), Phase 2 (`apps/mcp` + `apps/web`), **permanent \$0 cloud 
   - Privacy-safe PostHog analytics (`apps/web/src/analytics/posthog.ts`) attached to `ctx.waitUntil()` with daily-salted SHA-256 `anon_*` distinct IDs and AI agent family classification
   - Step-by-step launch guide in `docs/operations/go-live-checklist.md`
 - **Verification:**
-  - `npm run build`, `npm run typecheck`, and `npm test` (**24/24** Vitest tests) passing
+  - `npm run build`, `npm run typecheck`, and `npm test` (**27/27** Vitest tests) passing
   - Live Web + Unified MCP + Agent Discovery Boost eval suite (`npm run web:eval`) passing **9/9** against live Neon (`13,364` facilities, `534` CA cities, `82.7%` Markdown byte savings)
-  - Wrangler Worker deployed live (`v0.4.1`, `312.71 KiB` gzipped) at `https://californiaresidentialcarefacility.com`, Official MCP Registry published (`active`), and IndexNow bootstrap push verified (`1,094` URLs, `HTTP 200 OK`)
+  - Wrangler Worker deployed live (`v0.4.1`, `316.17 KiB` gzipped, version `f142a55e`) at `https://californiaresidentialcarefacility.com`, Official MCP Registry published (`active`), Glama connector live, and IndexNow bootstrap push verified (`1,094` URLs, `HTTP 200 OK`)
 
 ---
 
@@ -117,15 +129,16 @@ npm run build && npm run typecheck && npm test
 
 ---
 
-## 5. Where to Pick Up Next — Drive Traction & Measure Demand
+## 5. Where to Pick Up Next — Health Check & Organic Growth
 
-1. **Run the 15-minute zero-cost submission playbook in `docs/operations/agent-distribution-kit.md`:**
-   - Submit `https://californiaresidentialcarefacility.com/sitemap.xml` to **Google Search Console** & **Bing Webmaster Tools** (powers ChatGPT Search).
-   - Register `https://californiaresidentialcarefacility.com/mcp` in **Smithery**, **Glama**, **PulseMCP**, and **`awesome-mcp-servers`** using the ready-to-paste copy.
-   - Share on `r/mcp`, `r/ClaudeAI`, `r/AgingParents`, and Show HN using the non-spammy drafts provided.
-2. **Test your permanent Remote MCP URL in Claude.ai / ChatGPT:**
-   - Add custom connector: `https://californiaresidentialcarefacility.com/mcp`
-3. **Watch PostHog (US Cloud):**
-   - Track `ai_agent_family`, top `city_viewed` cities, top `guide_viewed` guides, and specific `cdss_facility_number` profiles queried most.
-4. **Optional Phase 3 (once traction proves demand):**
-   - Build `proprietary_inventory` + `facility_claims` ("Claim Your Facility" portal) targeting the highest-queried counties/homes from PostHog.
+1. **Run the 24–48h post-optimization health check (baseline as of Dec 14 14:46 UTC):**
+   - **Cloudflare Workers:** Confirm `exceededCpu` 503s (was `264` on Dec 14 before commit `8505765`) dropped to `0`, daily Worker requests stay well under `100k/day` (was `24.8k` partial Dec 14), and Edge Cache hits keep rising.
+   - **Neon Free (`ancient-hat-91330618`):** Confirm egress burn flattened well below `5.0 GB/month` (was `2.43 GB / 5.0 GB` = `48.5%` on Dec 14; compute `20.0 / 100 CU-hours` = `20%`).
+   - **PostHog ([California RCFE Traffic & AI Demand](https://us.posthog.com/project/802669/dashboard/2495816)):** Confirm `Googlebot` keeps ramping (jumped 7× to `464` on Dec 14) and track real **Live Demand & MCP Usage** (`Claude-User`, `ChatGPT-User`, human browsers).
+2. **Optional organic growth moves (from `docs/operations/agent-distribution-kit.md`):**
+   - Share 1 community post on `r/mcp`, `r/AgingParents`, or **Show HN** using the non-spammy drafts provided.
+   - Add a backlink from `seniorshomesafetychecklist.com` pointing to `https://californiaresidentialcarefacility.com` to speed up Google domain indexing.
+3. **Track [PR #8335](https://github.com/punkpeye/awesome-remote-mcp-servers/pull/8335):**
+   - Already CI-green (`endpoint-ok`, `has-connector`) with verified Glama footer backlink; awaiting maintainer merge.
+4. **Optional Phase 3 (once organic demand builds in PostHog):**
+   - Pull top queried cities, filters (`alw_only`, `zero_type_a`, `max_capacity`), and `cdss_facility_number` profiles from real humans & live AI assistants to prioritize a "Claim Your Facility" portal.
