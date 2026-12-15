@@ -53,7 +53,7 @@ All Phase 2A tools are annotated `readOnlyHint: true`, `idempotentHint: true`, `
   "mcpServers": {
     "california-rcfe-catalog": {
       "command": "node",
-      "args": ["/Users/luna/Dev/AgentRCFECatalog/apps/mcp/dist/stdio.js"],
+      "args": ["/path/to/AgentRCFECatalog/apps/mcp/dist/stdio.js"],
       "env": {
         "DATABASE_URL": "postgres://rcfe:rcfe_local_dev@localhost:5432/rcfe_catalog"
       }

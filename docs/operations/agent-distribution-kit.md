@@ -29,7 +29,7 @@ Everything technical and automated distribution is already live and verified on 
 - **MCP Server Discoverability:** 4 tools + 2 resources + 3 curated MCP Prompts + `canonical_url` backlinks on every facility hit
 - **534 California City Landing Pages** (`/cities`, `/city/:slug`) + **3 Live-Data Regulatory Guides** + GitHub SEO metadata (`sohalp/AgentRCFECatalog`)
 
-The remaining optional leverage is **~10 minutes of free manual submissions** that require your browser login (Google Search Console, Bing Webmaster Tools dashboard, secondary MCP directories, and a backlink from `www.seniorshomesafetychecklist.com`). Use the exact copy below.
+The remaining optional leverage is **~10 minutes of free manual submissions** that require your browser login (Google Search Console, Bing Webmaster Tools dashboard, secondary MCP directories, and relevant partner backlinks). Use the exact copy below.
 
 ---
 

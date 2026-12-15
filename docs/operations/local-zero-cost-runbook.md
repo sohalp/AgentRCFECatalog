@@ -26,7 +26,7 @@ Every component of Phase 1 runs locally on macOS at **\$0** with no paid API key
 ## 1. Database & Environment Setup
 
 ```bash
-cd /Users/luna/Dev/AgentRCFECatalog
+cd /path/to/AgentRCFECatalog
 cp .env.example .env
 npm install
 npm run db:up

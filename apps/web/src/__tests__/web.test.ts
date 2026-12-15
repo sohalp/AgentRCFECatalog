@@ -693,7 +693,7 @@ describe("@rcfe/web SSR, Agent Mirrors, OpenAPI 3.1 & Anti-Slop Contracts", () =
     expect(wwwRedir.status).toBe(301);
     expect(wwwRedir.headers.get("location")).toBe("https://californiaresidentialcarefacility.com/city/rocklin?offset=20");
 
-    const oldSubRedir = await prodApp.request("https://rcfe.seniorshomesafetychecklist.com/facility/312700311");
+    const oldSubRedir = await prodApp.request("https://legacy.example.com/facility/312700311");
     expect(oldSubRedir.status).toBe(301);
     expect(oldSubRedir.headers.get("location")).toBe("https://californiaresidentialcarefacility.com/facility/312700311");
   });

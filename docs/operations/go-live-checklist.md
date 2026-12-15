@@ -39,10 +39,10 @@ This checklist deploys **one unified always-on edge URL** serving the SSR web di
 1. Sign up free at https://neon.tech (no credit card required).
 2. Create a project named `california-rcfe-catalog` in **US West (Oregon `us-west-2`)** — closest to California users.
 3. Copy your pooled/direct Postgres connection string (`postgres://...sslmode=require`).
-4. Push the schema and seed all `13,362` California RCFEs + `1,090` ALW homes + statewide Census geocoding from your Mac:
+4. Push the schema and seed all `13,362` California RCFEs + `1,090` ALW homes + statewide Census geocoding:
 
 ```bash
-cd /Users/luna/Dev/AgentRCFECatalog
+cd /path/to/AgentRCFECatalog
 DATABASE_URL="postgres://<YOUR_NEON_URL>" npm run db:migrate
 DATABASE_URL="postgres://<YOUR_NEON_URL>" npm run sync -- --counties=ALL
 ```
@@ -53,12 +53,12 @@ DATABASE_URL="postgres://<YOUR_NEON_URL>" npm run sync -- --counties=ALL
 
 ## Step 2: Push Repo & Enable Daily GitHub Actions Sync (2 min)
 
-1. Create a GitHub repository `psohal/AgentRCFECatalog`.
+1. Create a GitHub repository `<your-github-user>/AgentRCFECatalog`.
 2. Push your local `main` branch:
 
 ```bash
-cd /Users/luna/Dev/AgentRCFECatalog
-git remote add origin https://github.com/psohal/AgentRCFECatalog.git
+cd /path/to/AgentRCFECatalog
+git remote add origin https://github.com/<your-github-user>/AgentRCFECatalog.git
 git push -u origin main
 ```
 
@@ -84,7 +84,7 @@ git push -u origin main
 ## Step 4: Deploy Unified Web + Remote MCP Server to Cloudflare Workers (3 min)
 
 ```bash
-cd /Users/luna/Dev/AgentRCFECatalog/apps/web
+cd /path/to/AgentRCFECatalog/apps/web
 
 # Log in to your free Cloudflare account (opens browser once)
 npx wrangler login
