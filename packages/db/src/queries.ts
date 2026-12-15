@@ -988,3 +988,178 @@ export async function getStatewideInsights(db: QueryDbClient): Promise<Statewide
     lastSuccessfulSyncAt: lastSync?.finishedAt ? lastSync.finishedAt.toISOString() : null,
   };
 }
+
+export type FacilitySizeCohort = "small" | "large";
+
+export interface PeerBenchmarkStats {
+  scopeLabel: string;
+  scopeType: "county" | "statewide";
+  sizeCohort: FacilitySizeCohort;
+  peerCount: number;
+  zeroTypeACount: number;
+  zeroTypeAPct: number;
+  medianTypeA: number;
+  p75TypeA: number;
+  avgTypeA: number;
+  medianTypeB: number;
+  p75TypeB: number;
+  avgTypeB: number;
+  medianSubstantiated: number;
+  p75Substantiated: number;
+  avgSubstantiated: number;
+}
+
+export interface PeerBenchmarkTable {
+  byCountyAndCohort: Record<string, PeerBenchmarkStats>;
+  statewide: Record<FacilitySizeCohort, PeerBenchmarkStats>;
+}
+
+function formatCountyTitle(upper: string): string {
+  return upper
+    .trim()
+    .toLowerCase()
+    .replace(/\b([a-z])/g, (m) => m.toUpperCase());
+}
+
+function cohortDisplayName(cohort: FacilitySizeCohort): string {
+  return cohort === "small" ? "Small Homes (1–6 Beds)" : "Assisted Living (7+ Beds)";
+}
+
+function makeEmptyBenchmark(
+  scopeType: "county" | "statewide",
+  scopeName: string,
+  cohort: FacilitySizeCohort,
+): PeerBenchmarkStats {
+  return {
+    scopeLabel: `${scopeName} · ${cohortDisplayName(cohort)}`,
+    scopeType,
+    sizeCohort: cohort,
+    peerCount: 0,
+    zeroTypeACount: 0,
+    zeroTypeAPct: 0,
+    medianTypeA: 0,
+    p75TypeA: 0,
+    avgTypeA: 0,
+    medianTypeB: 0,
+    p75TypeB: 0,
+    avgTypeB: 0,
+    medianSubstantiated: 0,
+    p75Substantiated: 0,
+    avgSubstantiated: 0,
+  };
+}
+
+/**
+ * Single-pass GROUPING SETS query computing county + statewide peer compliance
+ * benchmarks split by size tier (1–6 beds vs. 7+ beds) across actively licensed RCFEs.
+ * Returns ~95 compact rows suitable for 15-minute in-isolate caching.
+ */
+export async function getPeerBenchmarkTable(db: QueryDbClient): Promise<PeerBenchmarkTable> {
+  const res = await db.execute(sql`
+    WITH licensed AS (
+      SELECT
+        UPPER(TRIM(county)) AS county_name,
+        CASE
+          WHEN capacity IS NOT NULL AND capacity > 0 THEN
+            CASE WHEN capacity <= 6 THEN 'small' ELSE 'large' END
+          WHEN facility_type = 'RCFE_SMALL_BOARD_AND_CARE' THEN 'small'
+          ELSE 'large'
+        END AS size_cohort,
+        (inspect_type_a + other_type_a + complaint_type_a) AS type_a,
+        (inspect_type_b + other_type_b + complaint_type_b) AS type_b,
+        substantiated_allegations AS sub_comp
+      FROM facilities
+      WHERE license_status = 'Licensed'
+        AND county IS NOT NULL
+        AND UPPER(TRIM(county)) <> 'OUT-OF-STATE'
+    )
+    SELECT
+      county_name,
+      size_cohort,
+      COUNT(*)::int AS peer_count,
+      COUNT(*) FILTER (WHERE type_a = 0)::int AS zero_type_a_count,
+      ROUND(COALESCE(PERCENTILE_CONT(0.5) WITHIN GROUP (ORDER BY type_a), 0)::numeric, 1)::float8 AS med_type_a,
+      ROUND(COALESCE(PERCENTILE_CONT(0.75) WITHIN GROUP (ORDER BY type_a), 0)::numeric, 1)::float8 AS p75_type_a,
+      ROUND(COALESCE(AVG(type_a), 0)::numeric, 2)::float8 AS avg_type_a,
+      ROUND(COALESCE(PERCENTILE_CONT(0.5) WITHIN GROUP (ORDER BY type_b), 0)::numeric, 1)::float8 AS med_type_b,
+      ROUND(COALESCE(PERCENTILE_CONT(0.75) WITHIN GROUP (ORDER BY type_b), 0)::numeric, 1)::float8 AS p75_type_b,
+      ROUND(COALESCE(AVG(type_b), 0)::numeric, 2)::float8 AS avg_type_b,
+      ROUND(COALESCE(PERCENTILE_CONT(0.5) WITHIN GROUP (ORDER BY sub_comp), 0)::numeric, 1)::float8 AS med_sub,
+      ROUND(COALESCE(PERCENTILE_CONT(0.75) WITHIN GROUP (ORDER BY sub_comp), 0)::numeric, 1)::float8 AS p75_sub,
+      ROUND(COALESCE(AVG(sub_comp), 0)::numeric, 2)::float8 AS avg_sub
+    FROM licensed
+    GROUP BY GROUPING SETS ((county_name, size_cohort), (size_cohort))
+  `);
+
+  const byCountyAndCohort: Record<string, PeerBenchmarkStats> = {};
+  const statewide: Record<FacilitySizeCohort, PeerBenchmarkStats> = {
+    small: makeEmptyBenchmark("statewide", "California Statewide", "small"),
+    large: makeEmptyBenchmark("statewide", "California Statewide", "large"),
+  };
+
+  const rows: Array<Record<string, unknown>> = Array.isArray(res)
+    ? (res as Array<Record<string, unknown>>)
+    : ((res as { rows?: Array<Record<string, unknown>> }).rows ?? []);
+
+  for (const raw of rows) {
+    const cohort = raw.size_cohort === "small" ? "small" : "large";
+    const countyName = typeof raw.county_name === "string" && raw.county_name.trim() ? raw.county_name.trim() : null;
+    const peerCount = Number(raw.peer_count ?? 0);
+    const zeroTypeACount = Number(raw.zero_type_a_count ?? 0);
+
+    const stats: PeerBenchmarkStats = {
+      scopeLabel: countyName
+        ? `${formatCountyTitle(countyName)} County · ${cohortDisplayName(cohort)}`
+        : `California Statewide · ${cohortDisplayName(cohort)}`,
+      scopeType: countyName ? "county" : "statewide",
+      sizeCohort: cohort,
+      peerCount,
+      zeroTypeACount,
+      zeroTypeAPct: roundPct(zeroTypeACount, peerCount),
+      medianTypeA: Number(raw.med_type_a ?? 0),
+      p75TypeA: Number(raw.p75_type_a ?? 0),
+      avgTypeA: Number(raw.avg_type_a ?? 0),
+      medianTypeB: Number(raw.med_type_b ?? 0),
+      p75TypeB: Number(raw.p75_type_b ?? 0),
+      avgTypeB: Number(raw.avg_type_b ?? 0),
+      medianSubstantiated: Number(raw.med_sub ?? 0),
+      p75Substantiated: Number(raw.p75_sub ?? 0),
+      avgSubstantiated: Number(raw.avg_sub ?? 0),
+    };
+
+    if (countyName) {
+      byCountyAndCohort[`${countyName}:${cohort}`] = stats;
+    } else {
+      statewide[cohort] = stats;
+    }
+  }
+
+  return { byCountyAndCohort, statewide };
+}
+
+export function resolveFacilityPeerBenchmark(
+  table: PeerBenchmarkTable,
+  county: string | null,
+  capacity: number | null,
+  facilityType: string,
+  minCountyPeers = 5,
+): PeerBenchmarkStats {
+  const cohort: FacilitySizeCohort =
+    capacity !== null && capacity > 0
+      ? capacity <= 6
+        ? "small"
+        : "large"
+      : facilityType === "RCFE_SMALL_BOARD_AND_CARE"
+        ? "small"
+        : "large";
+
+  if (county) {
+    const key = `${county.trim().toUpperCase()}:${cohort}`;
+    const countyStats = table.byCountyAndCohort[key];
+    if (countyStats && countyStats.peerCount >= minCountyPeers) {
+      return countyStats;
+    }
+  }
+
+  return table.statewide[cohort];
+}

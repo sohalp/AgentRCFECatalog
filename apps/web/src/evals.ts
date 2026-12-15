@@ -1,5 +1,5 @@
 import { serve } from "@hono/node-server";
-import { createDb } from "@rcfe/db";
+import { createDb, resolveFacilityPeerBenchmark } from "@rcfe/db";
 import { sql } from "drizzle-orm";
 import dotenv from "dotenv";
 import assert from "node:assert/strict";
@@ -652,6 +652,59 @@ async function main(): Promise<void> {
           smallHomeShare: `${smallTier.facilitySharePct}% homes / ${smallTier.bedSharePct}% beds`,
           largeCampusShare: `${largeTier.facilitySharePct}% homes / ${largeTier.bedSharePct}% beds`,
           topCitation1: `§ ${insights.topCitations[0]!.baseSection} (${insights.topCitations[0]!.citationCount})`,
+        };
+      }),
+    );
+
+    // EVAL 11: Facility Peer Compliance Benchmarks & Chronological Inspection Timeline Accuracy
+    results.push(
+      await runEval("11_facility_peer_benchmarks_and_timeline", async () => {
+        const [peerTable, rawPeerRes, smallFacRes, largeFacRes] = await Promise.all([
+          repo.getPeerBenchmarkTable(),
+          conn.db.execute(sql`
+            SELECT
+              COUNT(*) FILTER (WHERE license_status = 'Licensed' AND capacity BETWEEN 1 AND 6 AND UPPER(TRIM(county)) = 'PLACER')::int AS placer_small,
+              COUNT(*) FILTER (WHERE license_status = 'Licensed' AND capacity > 6 AND UPPER(TRIM(county)) = 'PLACER')::int AS placer_large,
+              COUNT(*) FILTER (WHERE license_status = 'Licensed' AND capacity BETWEEN 1 AND 6 AND county IS NOT NULL AND UPPER(TRIM(county)) <> 'OUT-OF-STATE')::int AS state_small,
+              COUNT(*) FILTER (WHERE license_status = 'Licensed' AND capacity > 6 AND county IS NOT NULL AND UPPER(TRIM(county)) <> 'OUT-OF-STATE')::int AS state_large
+            FROM facilities
+          `),
+          fetch(`${baseUrl}/facility/312700311`),
+          fetch(`${baseUrl}/facility/312700574`),
+        ]);
+
+        const gt = rawPeerRes.rows[0] as Record<string, unknown>;
+        assert.equal(peerTable.byCountyAndCohort["PLACER:small"]?.peerCount, Number(gt.placer_small));
+        assert.equal(peerTable.byCountyAndCohort["PLACER:large"]?.peerCount, Number(gt.placer_large));
+        assert.equal(peerTable.statewide.small.peerCount, Number(gt.state_small));
+        assert.equal(peerTable.statewide.large.peerCount, Number(gt.state_large));
+
+        // Tiny county fallback verification (Mariposa has < 5 peers -> falls back to statewide)
+        const mariposaBench = resolveFacilityPeerBenchmark(peerTable, "MARIPOSA", 6, "RCFE_SMALL_BOARD_AND_CARE");
+        assert.equal(mariposaBench.scopeType, "statewide");
+        assert.equal(mariposaBench.peerCount, Number(gt.state_small));
+
+        assert.equal(smallFacRes.status, 200);
+        assert.equal(largeFacRes.status, 200);
+        const [smallHtml, largeHtml] = await Promise.all([smallFacRes.text(), largeFacRes.text()]);
+
+        assert.ok(smallHtml.includes("Peer Compliance Context"));
+        assert.ok(smallHtml.includes("Placer County · Small Homes (1–6 Beds)"));
+        assert.ok(smallHtml.includes(`${Number(gt.placer_small).toLocaleString("en-US")} licensed peers`));
+        assert.ok(smallHtml.includes("CDSS Inspection &amp; Complaint Timeline"));
+
+        assert.ok(largeHtml.includes("Peer Compliance Context"));
+        assert.ok(largeHtml.includes("Placer County · Assisted Living (7+ Beds)"));
+        assert.ok(largeHtml.includes(`${Number(gt.placer_large).toLocaleString("en-US")} licensed peers`));
+        assert.ok(largeHtml.includes("CDSS Inspection &amp; Complaint Timeline"));
+
+        return {
+          placerSmallPeers: Number(gt.placer_small),
+          placerLargePeers: Number(gt.placer_large),
+          statewideSmallPeers: Number(gt.state_small),
+          statewideLargePeers: Number(gt.state_large),
+          tinyCountyFallbackVerified: true,
+          facilityVisualsVerified: ["312700311", "312700574"],
         };
       }),
     );

@@ -1,9 +1,13 @@
-import type { DetailedFacilityProfile } from "@rcfe/db";
+import type { DetailedFacilityProfile, PeerBenchmarkStats } from "@rcfe/db";
 import { countyToSlug } from "../repository.js";
+import { FacilityInspectionTimeline, FacilityPeerBenchmarkCard } from "./FacilityVisuals.js";
 import { formatFacilityTypeShort, StatusBadge } from "./HomePage.js";
 
-export function FacilityPage(props: { profile: DetailedFacilityProfile }) {
-  const { profile } = props;
+export function FacilityPage(props: {
+  profile: DetailedFacilityProfile;
+  benchmark?: PeerBenchmarkStats;
+}) {
+  const { profile, benchmark } = props;
   const f = profile.facility;
   const c = f.compliance_summary_reported;
   const c3 = f.compliance_summary_3yr_complaints;
@@ -101,6 +105,9 @@ export function FacilityPage(props: { profile: DetailedFacilityProfile }) {
 
       <div class="dossier-grid">
         <div>
+          {benchmark ? <FacilityPeerBenchmarkCard profile={profile} benchmark={benchmark} /> : null}
+          <FacilityInspectionTimeline profile={profile} />
+
           <section class="panel" aria-labelledby="citations-heading">
             <h2 id="citations-heading">Deterministic Title 22 &amp; H&amp;S Code Citation Notes</h2>
             <p style="margin-top:0;font-size:0.875rem;color:var(--ink-secondary);">

@@ -1,4 +1,4 @@
-import { buildStatusWarning } from "@rcfe/db";
+import { buildStatusWarning, resolveFacilityPeerBenchmark } from "@rcfe/db";
 import { serializeCanonicalFacility, type CanonicalFacility } from "@rcfe/shared";
 import { describe, expect, it } from "vitest";
 import { createWebApp } from "../app.js";
@@ -233,6 +233,82 @@ function createFakeWebRepo(): WebRepository {
           },
         ],
         lastSuccessfulSyncAt: "2026-12-14T14:00:23.000Z",
+      };
+    },
+    async getPeerBenchmarkTable() {
+      return {
+        byCountyAndCohort: {
+          "PLACER:small": {
+            scopeLabel: "Placer County · Small Homes (1–6 Beds)",
+            scopeType: "county",
+            sizeCohort: "small",
+            peerCount: 210,
+            zeroTypeACount: 147,
+            zeroTypeAPct: 70.0,
+            medianTypeA: 0,
+            p75TypeA: 1,
+            avgTypeA: 0.9,
+            medianTypeB: 1,
+            p75TypeB: 3,
+            avgTypeB: 1.8,
+            medianSubstantiated: 0,
+            p75Substantiated: 1,
+            avgSubstantiated: 0.3,
+          },
+          "MARIPOSA:small": {
+            scopeLabel: "Mariposa County · Small Homes (1–6 Beds)",
+            scopeType: "county",
+            sizeCohort: "small",
+            peerCount: 2,
+            zeroTypeACount: 2,
+            zeroTypeAPct: 100.0,
+            medianTypeA: 0,
+            p75TypeA: 0,
+            avgTypeA: 0,
+            medianTypeB: 0,
+            p75TypeB: 0,
+            avgTypeB: 0,
+            medianSubstantiated: 0,
+            p75Substantiated: 0,
+            avgSubstantiated: 0,
+          },
+        },
+        statewide: {
+          small: {
+            scopeLabel: "California Statewide · Small Homes (1–6 Beds)",
+            scopeType: "statewide",
+            sizeCohort: "small",
+            peerCount: 6982,
+            zeroTypeACount: 3894,
+            zeroTypeAPct: 55.8,
+            medianTypeA: 0,
+            p75TypeA: 2,
+            avgTypeA: 1.58,
+            medianTypeB: 1,
+            p75TypeB: 3,
+            avgTypeB: 2.6,
+            medianSubstantiated: 0,
+            p75Substantiated: 0,
+            avgSubstantiated: 0.49,
+          },
+          large: {
+            scopeLabel: "California Statewide · Assisted Living (7+ Beds)",
+            scopeType: "statewide",
+            sizeCohort: "large",
+            peerCount: 1685,
+            zeroTypeACount: 537,
+            zeroTypeAPct: 31.9,
+            medianTypeA: 2,
+            p75TypeA: 5,
+            avgTypeA: 3.57,
+            medianTypeB: 3,
+            p75TypeB: 7,
+            avgTypeB: 5.33,
+            medianSubstantiated: 1,
+            p75Substantiated: 4,
+            avgSubstantiated: 3.96,
+          },
+        },
       };
     },
     async listActiveCities() {
@@ -864,5 +940,40 @@ describe("@rcfe/web SSR, Agent Mirrors, OpenAPI 3.1 & Anti-Slop Contracts", () =
     expect((alwGuideHtml.match(/data-county-shape="true"/g) ?? []).length).toBe(58);
     const sizeGuideHtml = await (await app.request("/guides/board-and-care-vs-assisted-living-california")).text();
     expect(sizeGuideHtml).toContain("The Small Home Paradox");
+  });
+
+  it("renders facility Peer Compliance Context benchmark and Inspection & Complaint Timeline SVGs with county-to-statewide fallback", async () => {
+    const repo = createFakeWebRepo();
+    const app = createWebApp(repo, {
+      baseUrl: "https://californiaresidentialcarefacility.com",
+    });
+
+    const res = await app.request("/facility/312700311");
+    expect(res.status).toBe(200);
+    const html = await res.text();
+
+    // Peer Compliance Context uses Placer County small-home cohort (n=210 >= 5)
+    expect(html).toContain("Peer Compliance Context");
+    expect(html).toContain("Placer County · Small Homes (1–6 Beds)");
+    expect(html).toContain("210 licensed peers");
+    expect(html).toContain("70% have zero Type A citations");
+    expect(html).toContain("Same-County Size Cohort");
+
+    // Chronological Inspection & Complaint Timeline renders markers & recency badge
+    expect(html).toContain("CDSS Inspection &amp; Complaint Timeline");
+    expect(html).toContain("2026-04-22 — Evaluation / Inspection Visit");
+    expect(html).toContain("2025-06-01 — Complaint: 1 substantiated, 0 Type A, 1 Type B");
+    expect(html).toContain("Visited 2026-04-22");
+
+    // Verify statewide fallback when county cohort has < 5 peers (Mariposa has n=2)
+    const table = await repo.getPeerBenchmarkTable();
+    const smallFallback = resolveFacilityPeerBenchmark(table, "MARIPOSA", 6, "RCFE_SMALL_BOARD_AND_CARE");
+    expect(smallFallback.scopeType).toBe("statewide");
+    expect(smallFallback.peerCount).toBe(6982);
+
+    const largeFallback = resolveFacilityPeerBenchmark(table, "PLACER", 100, "RCFE_ASSISTED_LIVING");
+    expect(largeFallback.scopeType).toBe("statewide");
+    expect(largeFallback.sizeCohort).toBe("large");
+    expect(largeFallback.peerCount).toBe(1685);
   });
 });

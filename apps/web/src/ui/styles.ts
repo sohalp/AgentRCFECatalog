@@ -905,6 +905,60 @@ h3 {
   fill: #1C1917;
 }
 
+.svg-axis-note {
+  font-family: var(--font-sans);
+  font-size: 11px;
+  fill: #78716C;
+}
+
+.svg-axis-year {
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  fill: #57534E;
+}
+
+.svg-standing-label {
+  font-family: var(--font-sans);
+  font-size: 11.5px;
+  font-weight: 600;
+}
+
+.viz-dot-swatch {
+  display: inline-block;
+  width: 11px;
+  height: 11px;
+  border-radius: 999px;
+  flex-shrink: 0;
+}
+
+.viz-ring-swatch {
+  display: inline-block;
+  width: 11px;
+  height: 11px;
+  border-radius: 999px;
+  border: 2px solid var(--ink-muted);
+  background: var(--bg-paper);
+  flex-shrink: 0;
+}
+
+.viz-diamond-swatch {
+  display: inline-block;
+  width: 9px;
+  height: 9px;
+  transform: rotate(45deg);
+  margin: 0 2px;
+  flex-shrink: 0;
+}
+
+.viz-tick-swatch {
+  display: inline-block;
+  width: 2px;
+  height: 12px;
+  background: var(--brand-primary);
+  margin: 0 3px;
+  flex-shrink: 0;
+}
+
 .viz-tier-cards {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));

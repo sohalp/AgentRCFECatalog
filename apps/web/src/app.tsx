@@ -1,4 +1,5 @@
 import { WebStandardStreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js";
+import { resolveFacilityPeerBenchmark } from "@rcfe/db/queries";
 import { createRcfeMcpServer } from "@rcfe/mcp/server";
 import { normalizeFacilityNumber } from "@rcfe/shared";
 import { Hono, type Context } from "hono";
@@ -529,7 +530,10 @@ export function createWebApp(repo: WebRepository, options: CreateWebAppOptions =
     }
 
     const normalizedId = normalizeFacilityNumber(stripped);
-    const profile = await repo.getDetailedFacilityProfile(normalizedId);
+    const [profile, peerTable] = await Promise.all([
+      repo.getDetailedFacilityProfile(normalizedId),
+      wantsMarkdown ? Promise.resolve(null) : repo.getPeerBenchmarkTable(),
+    ]);
 
     if (!profile) {
       if (wantsMarkdown) {
@@ -578,6 +582,9 @@ export function createWebApp(repo: WebRepository, options: CreateWebAppOptions =
 
     const jsonLdBlocks = buildFacilityJsonLd(profile, baseUrl);
     const webMcpContracts = buildFacilityWebMcpContracts(baseUrl, f.cdss_facility_number);
+    const benchmark = peerTable
+      ? resolveFacilityPeerBenchmark(peerTable, f.location.county, f.capacity, f.facility_type)
+      : undefined;
 
     return c.html(
       <Layout
@@ -588,7 +595,7 @@ export function createWebApp(repo: WebRepository, options: CreateWebAppOptions =
         jsonLdBlocks={jsonLdBlocks}
         webMcpContracts={webMcpContracts}
       >
-        <FacilityPage profile={profile} />
+        <FacilityPage profile={profile} benchmark={benchmark} />
       </Layout>,
     );
   });
