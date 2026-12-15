@@ -5,6 +5,7 @@ import {
   getCityCatalogSummaryBySlug,
   getCountyCatalogSummary,
   getDetailedFacilityProfile,
+  getStatewideInsights,
   listActiveCities,
   listFacilitySitemapPage,
   searchFacilitiesPage,
@@ -16,6 +17,7 @@ import {
   type FacilitySearchFilter,
   type FacilitySearchPage,
   type QueryDbClient,
+  type StatewideInsightsSnapshot,
 } from "@rcfe/db/queries";
 import { facilities } from "@rcfe/db/schema";
 import type { CanonicalFacility } from "@rcfe/shared";
@@ -26,7 +28,9 @@ export interface CountyDirectoryEntry {
   slug: string;
   total: number;
   licensed: number;
+  licensedBeds: number;
   alwLicensed: number;
+  zeroTypeALicensed: number;
 }
 
 export interface WebRepository {
@@ -35,6 +39,7 @@ export interface WebRepository {
   getDetailedFacilityProfile(cdssFacilityNumber: string): Promise<DetailedFacilityProfile | null>;
   compareFacilities(ids: ReadonlyArray<string>): Promise<FacilityComparisonResult>;
   getCountyCatalogSummary(county?: string): Promise<CountyCatalogSummary>;
+  getStatewideInsights(): Promise<StatewideInsightsSnapshot>;
   listTopCounties(limit?: number): Promise<CountyDirectoryEntry[]>;
   listActiveCities(limit?: number): Promise<CityDirectoryRow[]>;
   getCityCatalogSummaryBySlug(slug: string): Promise<CityCatalogSummary | null>;
@@ -92,6 +97,7 @@ export function createPostgresWebRepository(
   // cuts redundant full-table aggregate queries on /, /guides, /llms.txt, and /cities.
   const ttlMs = options.summaryCacheTtlMs ?? 15 * 60 * 1000;
   const cachedCountySummary = createBoundedTtlCache<CountyCatalogSummary>(ttlMs, 64);
+  const cachedStatewideInsights = createBoundedTtlCache<StatewideInsightsSnapshot>(ttlMs, 2);
   const cachedActiveCities = createBoundedTtlCache<CityDirectoryRow[]>(ttlMs, 4);
   const cachedTopCounties = createBoundedTtlCache<CountyDirectoryEntry[]>(ttlMs, 4);
   const cachedFacilityCount = createBoundedTtlCache<number>(ttlMs, 2);
@@ -105,6 +111,7 @@ export function createPostgresWebRepository(
       const key = county ? county.trim().toUpperCase() : "__STATEWIDE__";
       return cachedCountySummary(key, () => getCountyCatalogSummary(db, county));
     },
+    getStatewideInsights: () => cachedStatewideInsights("statewide", () => getStatewideInsights(db)),
     listActiveCities: (limit = 1000) =>
       cachedActiveCities(String(limit), () => listActiveCities(db, limit)),
     getCityCatalogSummaryBySlug: (slug) => getCityCatalogSummaryBySlug(db, slug),
@@ -115,26 +122,28 @@ export function createPostgresWebRepository(
       cachedTopCounties(String(limit), async () => {
         const rows = await db
           .select({
-            county: facilities.county,
+            county: sql<string>`UPPER(TRIM(${facilities.county}))`,
             total: sql<number>`COUNT(*)::int`,
             licensed: sql<number>`COUNT(*) FILTER (WHERE ${facilities.licenseStatus} = 'Licensed')::int`,
+            licensedBeds: sql<number>`COALESCE(SUM(${facilities.capacity}) FILTER (WHERE ${facilities.licenseStatus} = 'Licensed' AND ${facilities.capacity} > 0), 0)::int`,
             alwLicensed: sql<number>`COUNT(*) FILTER (WHERE ${facilities.licenseStatus} = 'Licensed' AND ${facilities.acceptsAlwMediCal} = true)::int`,
+            zeroTypeALicensed: sql<number>`COUNT(*) FILTER (WHERE ${facilities.licenseStatus} = 'Licensed' AND (${facilities.inspectTypeA} + ${facilities.otherTypeA} + ${facilities.complaintTypeA}) = 0)::int`,
           })
           .from(facilities)
-          .where(sql`${facilities.county} IS NOT NULL`)
-          .groupBy(facilities.county)
+          .where(sql`${facilities.county} IS NOT NULL AND UPPER(TRIM(${facilities.county})) <> 'OUT-OF-STATE'`)
+          .groupBy(sql`UPPER(TRIM(${facilities.county}))`)
           .orderBy(desc(sql`COUNT(*) FILTER (WHERE ${facilities.licenseStatus} = 'Licensed')`))
           .limit(limit);
 
-        return rows
-          .filter((r): r is typeof r & { county: string } => r.county !== null)
-          .map((r) => ({
-            county: r.county,
-            slug: countyToSlug(r.county),
-            total: r.total,
-            licensed: r.licensed,
-            alwLicensed: r.alwLicensed,
-          }));
+        return rows.map((r) => ({
+          county: r.county,
+          slug: countyToSlug(r.county),
+          total: r.total,
+          licensed: r.licensed,
+          licensedBeds: r.licensedBeds,
+          alwLicensed: r.alwLicensed,
+          zeroTypeALicensed: r.zeroTypeALicensed,
+        }));
       }),
   };
 }

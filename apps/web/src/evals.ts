@@ -1,5 +1,6 @@
 import { serve } from "@hono/node-server";
 import { createDb } from "@rcfe/db";
+import { sql } from "drizzle-orm";
 import dotenv from "dotenv";
 import assert from "node:assert/strict";
 import path from "node:path";
@@ -524,6 +525,133 @@ async function main(): Promise<void> {
           registryAuthAndIndexNowVerified: true,
           mcpPromptsVerified: 3,
           mcpCanonicalUrlCitationsVerified: true,
+        };
+      }),
+    );
+
+    // EVAL 10: Accessible Data Visuals & Live Database Accuracy Parity
+    results.push(
+      await runEval("10_data_atlas_visuals_accuracy", async () => {
+        const [insights, rawFacRes, insightsRes, insightsMdRes, countiesRes, homeRes, guideCiteRes, guideAlwRes, guideSizeRes] =
+          await Promise.all([
+            repo.getStatewideInsights(),
+            conn.db.execute(sql`
+              SELECT
+                COUNT(*) FILTER (WHERE license_status = 'Licensed')::int AS licensed,
+                COALESCE(SUM(capacity) FILTER (WHERE license_status = 'Licensed' AND capacity > 0), 0)::int AS beds,
+                COUNT(*) FILTER (WHERE license_status = 'Licensed' AND capacity BETWEEN 1 AND 6)::int AS small_f,
+                COALESCE(SUM(capacity) FILTER (WHERE license_status = 'Licensed' AND capacity BETWEEN 1 AND 6), 0)::int AS small_b,
+                COUNT(*) FILTER (WHERE license_status = 'Licensed' AND capacity BETWEEN 7 AND 49)::int AS mid_f,
+                COALESCE(SUM(capacity) FILTER (WHERE license_status = 'Licensed' AND capacity BETWEEN 7 AND 49), 0)::int AS mid_b,
+                COUNT(*) FILTER (WHERE license_status = 'Licensed' AND capacity >= 50)::int AS large_f,
+                COALESCE(SUM(capacity) FILTER (WHERE license_status = 'Licensed' AND capacity >= 50), 0)::int AS large_b,
+                COUNT(*) FILTER (WHERE license_status = 'Licensed' AND accepts_alw_medi_cal = true)::int AS alw,
+                COUNT(*) FILTER (WHERE license_status = 'Licensed' AND (inspect_type_a + other_type_a + complaint_type_a) = 0)::int AS zero_a,
+                COUNT(*) FILTER (WHERE license_status = 'Licensed' AND (inspect_type_a + other_type_a + complaint_type_a) BETWEEN 1 AND 2)::int AS one_two_a,
+                COUNT(*) FILTER (WHERE license_status = 'Licensed' AND (inspect_type_a + other_type_a + complaint_type_a) >= 3)::int AS three_plus_a
+              FROM facilities
+            `),
+            fetch(`${baseUrl}/insights`),
+            fetch(`${baseUrl}/insights.md`),
+            fetch(`${baseUrl}/counties`),
+            fetch(`${baseUrl}/`),
+            fetch(`${baseUrl}/guides/type-a-vs-type-b-citations`),
+            fetch(`${baseUrl}/guides/medi-cal-assisted-living-waiver-alw`),
+            fetch(`${baseUrl}/guides/board-and-care-vs-assisted-living-california`),
+          ]);
+
+        const gt = rawFacRes.rows[0] as Record<string, unknown>;
+        assert.equal(insights.totals.licensed, Number(gt.licensed), "Licensed count mismatch vs raw SQL");
+        assert.equal(insights.totals.licensedBeds, Number(gt.beds), "Licensed beds mismatch vs raw SQL");
+        assert.equal(insights.totals.alwLicensed, Number(gt.alw), "ALW count mismatch vs raw SQL");
+        assert.equal(insights.totals.zeroTypeALicensed, Number(gt.zero_a), "Zero Type A mismatch");
+        assert.equal(
+          insights.totals.zeroTypeALicensed +
+            insights.totals.oneToTwoTypeALicensed +
+            insights.totals.threePlusTypeALicensed,
+          insights.totals.licensed,
+          "Type A buckets do not sum to total licensed",
+        );
+
+        const sumTierFac = insights.sizeTiers.reduce((s, t) => s + t.facilities, 0);
+        const sumTierBeds = insights.sizeTiers.reduce((s, t) => s + t.beds, 0);
+        assert.equal(sumTierFac, insights.totals.licensed, "Size tier facilities do not sum to licensed");
+        assert.equal(sumTierBeds, insights.totals.licensedBeds, "Size tier beds do not sum to licensed beds");
+
+        // County map parity (OUT-OF-STATE excluded; CA counties sum cleanly)
+        assert.equal(
+          insights.counties.find((c) => c.county === "OUT-OF-STATE"),
+          undefined,
+          "OUT-OF-STATE leaked into CA counties",
+        );
+        assert.equal(
+          insights.counties.reduce((s, c) => s + c.licensed, 0),
+          insights.totals.licensed,
+          "County licensed sum mismatch",
+        );
+        assert.equal(
+          insights.counties.reduce((s, c) => s + c.licensedBeds, 0),
+          insights.totals.licensedBeds,
+          "County beds sum mismatch",
+        );
+
+        assert.equal(insightsRes.status, 200);
+        assert.equal(insightsMdRes.status, 200);
+        assert.equal(countiesRes.status, 200);
+        assert.equal(homeRes.status, 200);
+        assert.equal(guideCiteRes.status, 200);
+        assert.equal(guideAlwRes.status, 200);
+        assert.equal(guideSizeRes.status, 200);
+
+        const [insightsHtml, insightsMd, countiesHtml, homeHtml, guideCiteHtml, guideAlwHtml, guideSizeHtml] =
+          await Promise.all([
+            insightsRes.text(),
+            insightsMdRes.text(),
+            countiesRes.text(),
+            homeRes.text(),
+            guideCiteRes.text(),
+            guideAlwRes.text(),
+            guideSizeRes.text(),
+          ]);
+
+        // All 58 CA counties present on every map page
+        assert.equal((insightsHtml.match(/data-county-shape="true"/g) ?? []).length, 58);
+        assert.equal((countiesHtml.match(/data-county-shape="true"/g) ?? []).length, 58);
+        assert.equal((guideAlwHtml.match(/data-county-shape="true"/g) ?? []).length, 58);
+
+        // Exact rendered figures parity
+        const smallTier = insights.sizeTiers.find((t) => t.key === "small")!;
+        const largeTier = insights.sizeTiers.find((t) => t.key === "large")!;
+        assert.ok(insightsHtml.includes(insights.totals.licensed.toLocaleString("en-US")));
+        assert.ok(insightsHtml.includes(insights.totals.licensedBeds.toLocaleString("en-US")));
+        assert.ok(insightsHtml.includes(`${smallTier.facilitySharePct}%`));
+        assert.ok(insightsHtml.includes(`${largeTier.bedSharePct}%`));
+        assert.ok(homeHtml.includes(`${smallTier.facilitySharePct}%`));
+        assert.ok(guideSizeHtml.includes(`${largeTier.bedSharePct}%`));
+        assert.ok(insightsMd.includes(insights.totals.licensedBeds.toLocaleString("en-US")));
+
+        // Top 10 citations parity across HTML, guide, and Markdown
+        assert.equal(insights.topCitations.length, 10);
+        for (const c of insights.topCitations) {
+          assert.ok(insightsHtml.includes(`§ ${c.baseSection}`), `/insights missing § ${c.baseSection}`);
+          assert.ok(insightsHtml.includes(c.citationCount.toLocaleString("en-US")));
+          assert.ok(guideCiteHtml.includes(`§ ${c.baseSection}`), `citations guide missing § ${c.baseSection}`);
+          assert.ok(insightsMd.includes(`§ ${c.baseSection}`), `/insights.md missing § ${c.baseSection}`);
+        }
+
+        // Single H1 + accessibility landmarks on /insights
+        assert.equal((insightsHtml.match(/<h1[\s>]/g) ?? []).length, 1);
+        assert.ok(insightsHtml.includes('role="img"'));
+        assert.ok(insightsHtml.includes('aria-live="polite"'));
+
+        return {
+          licensedVerified: insights.totals.licensed,
+          licensedBedsVerified: insights.totals.licensedBeds,
+          countiesInSvgMap: 58,
+          countiesWithAlw: insights.totals.countiesWithAlw,
+          smallHomeShare: `${smallTier.facilitySharePct}% homes / ${smallTier.bedSharePct}% beds`,
+          largeCampusShare: `${largeTier.facilitySharePct}% homes / ${largeTier.bedSharePct}% beds`,
+          topCitation1: `§ ${insights.topCitations[0]!.baseSection} (${insights.topCitations[0]!.citationCount})`,
         };
       }),
     );

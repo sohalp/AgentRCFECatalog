@@ -11,6 +11,7 @@ import {
   buildWebsiteJsonLd,
 } from "./agent/jsonld.js";
 import { buildRegulatoryGuides, renderGuideMarkdown } from "./agent/guides.js";
+import { renderInsightsMarkdown } from "./agent/insights-markdown.js";
 import {
   renderCityMarkdown,
   renderCountyMarkdown,
@@ -41,6 +42,7 @@ import { CountiesIndexPage, CountyDetailPage } from "./ui/CountiesPage.js";
 import { FacilityPage } from "./ui/FacilityPage.js";
 import { GuideDetailPage, GuidesIndexPage } from "./ui/GuidesPage.js";
 import { HomePage } from "./ui/HomePage.js";
+import { InsightsPage } from "./ui/InsightsPage.js";
 import { Layout } from "./ui/Layout.js";
 import { DESIGN_SYSTEM_CSS } from "./ui/styles.js";
 
@@ -138,6 +140,7 @@ export function createWebApp(repo: WebRepository, options: CreateWebAppOptions =
       version: "0.4.1",
       endpoints: {
         web: "/",
+        insights: "/insights",
         cities: "/cities",
         counties: "/counties",
         guides: "/guides",
@@ -744,6 +747,7 @@ export function createWebApp(repo: WebRepository, options: CreateWebAppOptions =
       return c.body(renderGuideMarkdown(guide, baseUrl));
     }
 
+    const [insights] = await Promise.all([repo.getStatewideInsights()]);
     const otherGuides = guides.filter((g) => g.slug !== guide.slug);
     const jsonLdBlocks = buildGuideJsonLd(guide, baseUrl);
     return c.html(
@@ -754,10 +758,53 @@ export function createWebApp(repo: WebRepository, options: CreateWebAppOptions =
         markdownAlternateUrl={`${baseUrl}/guides/${guide.slug}.md`}
         jsonLdBlocks={jsonLdBlocks}
       >
-        <GuideDetailPage guide={guide} otherGuides={otherGuides} />
+        <GuideDetailPage guide={guide} otherGuides={otherGuides} insights={insights} />
       </Layout>,
     );
   });
+
+  // California Senior Care Data Atlas (/insights and /insights.md + Accept: text/markdown)
+  const serveInsights = async (c: Context, explicitMarkdown: boolean) => {
+    const baseUrl = resolveBaseUrl(c.req.url, options.baseUrl);
+    const wantsMarkdown = explicitMarkdown || prefersMarkdown(c.req.header("accept"));
+    const [summary, insights] = await Promise.all([
+      repo.getCountyCatalogSummary(),
+      repo.getStatewideInsights(),
+    ]);
+
+    analytics.capture(
+      "insights_viewed",
+      {
+        channel: wantsMarkdown ? "markdown" : "html",
+        content_negotiated: !explicitMarkdown && wantsMarkdown,
+      },
+      extractRequestMeta(c.req.raw.headers),
+      getSafeWaitUntil(c),
+    );
+
+    c.header("Cache-Control", "public, max-age=300, s-maxage=14400, stale-while-revalidate=86400");
+    c.header("Vary", "Accept");
+    c.header("Link", `<${baseUrl}/insights.md>; rel="alternate"; type="text/markdown"`);
+
+    if (wantsMarkdown) {
+      c.header("Content-Type", "text/markdown; charset=utf-8");
+      return c.body(renderInsightsMarkdown(insights, baseUrl));
+    }
+
+    return c.html(
+      <Layout
+        title="California Senior Care Data Atlas (58 Counties, Beds & Title 22 Citations) — California RCFE Catalog"
+        description={`Interactive 58-county map, licensed beds vs. small-home split, Medi-Cal ALW coverage across ${insights.totals.countiesWithAlw} counties, and the top 10 most cited California Title 22 senior care regulations.`}
+        canonicalUrl={`${baseUrl}/insights`}
+        markdownAlternateUrl={`${baseUrl}/insights.md`}
+        jsonLdBlocks={[buildDatasetJsonLd(baseUrl, summary)]}
+      >
+        <InsightsPage insights={insights} />
+      </Layout>,
+    );
+  };
+  app.get("/insights", (c) => serveInsights(c, false));
+  app.get("/insights.md", (c) => serveInsights(c, true));
 
   // Counties Index (/counties)
   app.get("/counties", async (c) => {
@@ -870,10 +917,14 @@ export function createWebApp(repo: WebRepository, options: CreateWebAppOptions =
       validationError = parsed.error.issues.map((i) => i.message).join("; ");
     }
 
-    const page = await repo.searchFacilitiesPage(toFacilitySearchFilter(params));
+    const isUnfilteredHome = Object.keys(rawQuery).length === 0;
+    const [page, insights] = await Promise.all([
+      repo.searchFacilitiesPage(toFacilitySearchFilter(params)),
+      isUnfilteredHome ? repo.getStatewideInsights() : Promise.resolve(undefined),
+    ]);
     const webMcpContracts = buildSearchWebMcpContracts(baseUrl);
 
-    if (Object.keys(rawQuery).length > 0) {
+    if (!isUnfilteredHome) {
       analytics.capture(
         "directory_searched",
         {
@@ -902,7 +953,14 @@ export function createWebApp(repo: WebRepository, options: CreateWebAppOptions =
         jsonLdBlocks={[buildWebsiteJsonLd(baseUrl), buildDatasetJsonLd(baseUrl, summary)]}
         webMcpContracts={webMcpContracts}
       >
-        <HomePage summary={summary} page={page} params={params} validationError={validationError} />
+        <HomePage
+          summary={summary}
+          page={page}
+          params={params}
+          validationError={validationError}
+          insights={insights}
+          showVisualHighlights={isUnfilteredHome}
+        />
       </Layout>,
     );
   });

@@ -636,6 +636,352 @@ h3 {
   gap: 1rem;
 }
 
+/* Accessible Data Visuals & 58-County Choropleth Map */
+.viz-panel {
+  margin-bottom: 1.5rem;
+}
+
+.viz-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.75rem 1.25rem;
+  margin-bottom: 1rem;
+}
+
+.viz-header h2 {
+  margin-bottom: 0.25rem;
+}
+
+.viz-subtitle {
+  margin: 0;
+  font-size: 0.9375rem;
+  color: var(--ink-secondary);
+  max-width: 66ch;
+}
+
+.viz-lens-group {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+}
+
+.viz-lens-btn {
+  appearance: none;
+  background: var(--bg-subtle);
+  color: var(--ink-primary);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  padding: 0.42rem 0.75rem;
+  font-size: 0.85rem;
+  font-weight: 600;
+  font-family: var(--font-sans);
+  cursor: pointer;
+}
+
+.viz-lens-btn:hover {
+  border-color: var(--brand-primary);
+  color: var(--brand-primary);
+}
+
+.viz-lens-btn.is-active {
+  background: var(--brand-primary);
+  border-color: var(--brand-primary);
+  color: #FFFFFF;
+}
+
+.viz-map-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1.15fr) minmax(0, 0.85fr);
+  gap: 1.5rem;
+  align-items: start;
+}
+
+.viz-map-canvas-wrap {
+  background: var(--bg-paper);
+  border: 1px solid var(--border-hairline);
+  border-radius: var(--radius-md);
+  padding: 1rem;
+}
+
+.viz-ca-map {
+  display: block;
+  width: 100%;
+  max-width: 440px;
+  height: auto;
+  margin: 0 auto;
+}
+
+.ca-county-link path,
+.ca-county-empty path {
+  transition: opacity 0.12s ease, stroke-width 0.12s ease;
+}
+
+.ca-county-link:hover path,
+.ca-county-link:focus path,
+.ca-county-empty:hover path,
+.ca-county-empty:focus path {
+  stroke: var(--ink-primary);
+  stroke-width: 2.2;
+}
+
+.ca-county-link:focus,
+.ca-county-empty:focus {
+  outline: none;
+}
+
+.viz-legend {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0.5rem 0.9rem;
+  margin-top: 0.85rem;
+  padding-top: 0.75rem;
+  border-top: 1px solid var(--border-hairline);
+  font-size: 0.8125rem;
+  color: var(--ink-secondary);
+}
+
+.viz-legend-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+}
+
+.viz-swatch {
+  display: inline-block;
+  width: 12px;
+  height: 12px;
+  border-radius: 2px;
+  border: 1px solid rgba(28, 25, 23, 0.18);
+  flex-shrink: 0;
+}
+
+.viz-map-sidebar {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
+
+.viz-readout-card {
+  background: var(--bg-paper);
+  border: 1px solid var(--border-hairline);
+  border-radius: var(--radius-md);
+  padding: 1.15rem;
+}
+
+.viz-readout-kicker {
+  font-size: 0.75rem;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--ink-muted);
+  font-weight: 600;
+  margin-bottom: 0.25rem;
+}
+
+.viz-readout-title {
+  font-size: 1.25rem;
+  margin-bottom: 0.85rem;
+}
+
+.viz-readout-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.75rem;
+  margin: 0 0 0.9rem;
+}
+
+.viz-readout-grid dt {
+  font-size: 0.75rem;
+  color: var(--ink-muted);
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+}
+
+.viz-readout-grid dd {
+  margin: 0.1rem 0 0;
+  font-size: 1.0625rem;
+  font-weight: 700;
+  color: var(--ink-primary);
+}
+
+.viz-readout-note,
+.viz-readout-empty {
+  margin: 0;
+  font-size: 0.875rem;
+  color: var(--ink-secondary);
+}
+
+.viz-readout-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-top: 0.85rem;
+}
+
+.viz-quick-jump {
+  background: var(--bg-subtle);
+  border: 1px solid var(--border-hairline);
+  border-radius: var(--radius-md);
+  padding: 0.85rem 1rem;
+}
+
+.viz-quick-label {
+  display: block;
+  font-size: 0.75rem;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--ink-muted);
+  font-weight: 600;
+  margin-bottom: 0.5rem;
+}
+
+.viz-quick-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+}
+
+.viz-chip-btn {
+  appearance: none;
+  background: var(--bg-surface);
+  color: var(--ink-primary);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  padding: 0.3rem 0.65rem;
+  font-size: 0.8125rem;
+  font-weight: 500;
+  font-family: var(--font-sans);
+  cursor: pointer;
+}
+
+.viz-chip-btn:hover {
+  border-color: var(--brand-primary);
+  color: var(--brand-primary);
+}
+
+.viz-figure {
+  margin: 0;
+}
+
+.viz-svg-full {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+.svg-row-label {
+  font-family: var(--font-sans);
+  font-size: 13px;
+  font-weight: 600;
+  fill: #1C1917;
+}
+
+.svg-bar-pct {
+  font-family: var(--font-sans);
+  font-size: 12.5px;
+  font-weight: 700;
+  fill: #FFFFFF;
+}
+
+.svg-cite-code {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  font-weight: 700;
+  fill: #0F5132;
+}
+
+.svg-cite-title {
+  font-family: var(--font-sans);
+  font-size: 11.5px;
+  fill: #57534E;
+}
+
+.svg-cite-val {
+  font-family: var(--font-sans);
+  font-size: 12px;
+  font-weight: 600;
+  fill: #1C1917;
+}
+
+.viz-tier-cards {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.85rem;
+  margin-top: 0.85rem;
+}
+
+.viz-tier-card {
+  background: var(--bg-paper);
+  border: 1px solid var(--border-hairline);
+  border-radius: var(--radius-md);
+  padding: 0.9rem 1rem;
+}
+
+.viz-tier-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem;
+  font-size: 0.9rem;
+  color: var(--ink-primary);
+}
+
+.viz-tier-range {
+  font-size: 0.75rem;
+  color: var(--ink-muted);
+  margin-left: auto;
+}
+
+.viz-tier-nums {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.5rem;
+  margin: 0.65rem 0;
+}
+
+.viz-tier-k {
+  display: block;
+  font-size: 0.72rem;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+  color: var(--ink-muted);
+}
+
+.viz-tier-v {
+  font-size: 0.95rem;
+  font-weight: 700;
+  color: var(--ink-primary);
+}
+
+.viz-tier-pct {
+  font-weight: 500;
+  color: var(--ink-secondary);
+}
+
+.viz-tier-link {
+  font-size: 0.85rem;
+  font-weight: 600;
+}
+
+.viz-card-note {
+  margin: 0.35rem 0 0;
+  font-size: 0.8125rem;
+  color: var(--ink-secondary);
+}
+
+.viz-table-sub {
+  font-size: 0.8125rem;
+  color: var(--ink-secondary);
+  margin-top: 0.15rem;
+}
+
+.viz-tour-q {
+  font-size: 0.85rem;
+  color: var(--ink-primary);
+}
+
 /* Footer */
 .site-footer {
   border-top: 1px solid var(--border-hairline);
@@ -663,6 +1009,12 @@ h3 {
   .dossier-grid {
     grid-template-columns: 1fr;
   }
+  .viz-map-layout {
+    grid-template-columns: 1fr;
+  }
+  .viz-tier-cards {
+    grid-template-columns: 1fr;
+  }
   .card-metrics {
     grid-template-columns: repeat(3, minmax(0, 1fr));
   }
@@ -673,6 +1025,9 @@ h3 {
     grid-template-columns: 1fr;
   }
   .stats-strip-2 {
+    grid-template-columns: 1fr;
+  }
+  .viz-readout-grid {
     grid-template-columns: 1fr;
   }
   .card-metrics {

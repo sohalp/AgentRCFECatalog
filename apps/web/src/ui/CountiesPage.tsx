@@ -1,6 +1,7 @@
 import type { CountyCatalogSummary, FacilitySearchPage } from "@rcfe/db";
 import type { CountyDirectoryEntry } from "../repository.js";
 import { FacilityCard } from "./HomePage.js";
+import { CaliforniaCountyMap } from "./Visuals.js";
 
 export function CountiesIndexPage(props: { counties: CountyDirectoryEntry[] }) {
   const launchSlugs = new Set(["placer", "sacramento"]);
@@ -13,9 +14,16 @@ export function CountiesIndexPage(props: { counties: CountyDirectoryEntry[] }) {
       </nav>
       <h1>California RCFEs by County</h1>
       <p class="lead">
-        Browse verified California Residential Care Facilities for the Elderly across all 58 counties, with
-        initial operator-verification focus on Sacramento and Placer Counties.
+        Explore verified California Residential Care Facilities for the Elderly across all 58 counties—switch map
+        lenses below for licensed homes, total beds, Medi-Cal ALW availability, and zero Type A citation rates.
       </p>
+
+      <CaliforniaCountyMap
+        counties={props.counties}
+        id="counties-choropleth"
+        defaultLens="licensed"
+        heading="Interactive 58-County Senior Care Map"
+      />
 
       {launchCounties.length > 0 ? (
         <section class="panel">
@@ -44,21 +52,29 @@ export function CountiesIndexPage(props: { counties: CountyDirectoryEntry[] }) {
               <tr>
                 <th>County</th>
                 <th>Actively Licensed</th>
-                <th>Total Records (incl. Closed/Pending)</th>
-                <th>Medi-Cal ALW (Licensed)</th>
+                <th>Licensed Beds</th>
+                <th>Medi-Cal ALW</th>
+                <th>Zero Type A Rate</th>
+                <th>Total Records</th>
               </tr>
             </thead>
             <tbody>
-              {props.counties.map((c) => (
-                <tr>
-                  <td>
-                    <a href={`/county/${c.slug}`}>{c.county}</a>
-                  </td>
-                  <td>{c.licensed.toLocaleString("en-US")}</td>
-                  <td>{c.total.toLocaleString("en-US")}</td>
-                  <td>{c.alwLicensed.toLocaleString("en-US")}</td>
-                </tr>
-              ))}
+              {props.counties.map((c) => {
+                const cleanPct =
+                  c.licensed > 0 ? `${((c.zeroTypeALicensed / c.licensed) * 100).toFixed(1)}%` : "—";
+                return (
+                  <tr>
+                    <td>
+                      <a href={`/county/${c.slug}`}>{c.county}</a>
+                    </td>
+                    <td>{c.licensed.toLocaleString("en-US")}</td>
+                    <td>{c.licensedBeds.toLocaleString("en-US")}</td>
+                    <td>{c.alwLicensed.toLocaleString("en-US")}</td>
+                    <td>{cleanPct}</td>
+                    <td>{c.total.toLocaleString("en-US")}</td>
+                  </tr>
+                );
+              })}
             </tbody>
           </table>
         </div>

@@ -53,11 +53,11 @@ export function Layout(props: PropsWithChildren<LayoutProps>) {
             </a>
             <nav class="site-nav" aria-label="Primary navigation">
               <a href="/">Search</a>
+              <a href="/insights">Data Atlas</a>
               <a href="/cities">Cities</a>
               <a href="/counties">Counties</a>
               <a href="/guides">Guides</a>
               <a href="/llms.txt">llms.txt</a>
-              <a href="/openapi.json">OpenAPI 3.1</a>
             </nav>
           </div>
         </header>
@@ -74,9 +74,9 @@ export function Layout(props: PropsWithChildren<LayoutProps>) {
               official state inspection record.
             </div>
             <div>
-              <a href="/cities">Cities</a> &middot; <a href="/guides">Guides</a> &middot;{" "}
-              <a href="/llms.txt">llms.txt</a> &middot; <a href="/.well-known/mcp/server-card.json">MCP Card</a>{" "}
-              &middot;{" "}
+              <a href="/insights">Data Atlas</a> &middot; <a href="/cities">Cities</a> &middot;{" "}
+              <a href="/guides">Guides</a> &middot; <a href="/llms.txt">llms.txt</a> &middot;{" "}
+              <a href="/.well-known/mcp/server-card.json">MCP Card</a> &middot;{" "}
               <a href="https://glama.ai/mcp/connectors/com.californiaresidentialcarefacility/california-rcfe-catalog">
                 Glama Connector
               </a>{" "}

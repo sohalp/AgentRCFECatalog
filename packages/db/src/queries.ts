@@ -1,4 +1,5 @@
 import {
+  lookupRegulation,
   normalizeCounty,
   normalizeFacilityNumber,
   normalizeZip,
@@ -787,6 +788,203 @@ export async function getCityCatalogSummaryBySlug(
       zeroTypeALicensed: row.zeroTypeALicensed,
       geocoded: row.geocoded,
     },
+    lastSuccessfulSyncAt: lastSync?.finishedAt ? lastSync.finishedAt.toISOString() : null,
+  };
+}
+
+export interface SizeTierMetric {
+  key: "small" | "mid" | "large" | "unspecified";
+  label: string;
+  rangeLabel: string;
+  facilities: number;
+  beds: number;
+  facilitySharePct: number;
+  bedSharePct: number;
+}
+
+export interface TopCitationMetric {
+  baseSection: string;
+  authority: "Title 22 CCR" | "CA Health & Safety Code";
+  title: string;
+  summary: string;
+  citationCount: number;
+  facilitiesCited: number;
+}
+
+export interface CountyInsightRow {
+  county: string;
+  slug: string;
+  total: number;
+  licensed: number;
+  licensedBeds: number;
+  alwLicensed: number;
+  zeroTypeALicensed: number;
+  smallBoardAndCareLicensed: number;
+}
+
+export interface StatewideInsightsSnapshot {
+  totals: {
+    licensed: number;
+    licensedBeds: number;
+    alwLicensed: number;
+    zeroTypeALicensed: number;
+    oneToTwoTypeALicensed: number;
+    threePlusTypeALicensed: number;
+    countiesWithLicensed: number;
+    countiesWithAlw: number;
+    totalCitationsRecorded: number;
+  };
+  sizeTiers: SizeTierMetric[];
+  topCitations: TopCitationMetric[];
+  counties: CountyInsightRow[];
+  lastSuccessfulSyncAt: string | null;
+}
+
+function roundPct(part: number, whole: number): number {
+  if (whole <= 0) return 0;
+  return Number(((part / whole) * 100).toFixed(1));
+}
+
+export async function getStatewideInsights(db: QueryDbClient): Promise<StatewideInsightsSnapshot> {
+  const [[facAgg], countyRows, topCitationRows, [citationTotalRow], [lastSync]] = await Promise.all([
+    db
+      .select({
+        licensed: sql<number>`COUNT(*) FILTER (WHERE ${facilities.licenseStatus} = 'Licensed')::int`,
+        licensedBeds: sql<number>`COALESCE(SUM(${facilities.capacity}) FILTER (WHERE ${facilities.licenseStatus} = 'Licensed' AND ${facilities.capacity} > 0), 0)::int`,
+        alwLicensed: sql<number>`COUNT(*) FILTER (WHERE ${facilities.licenseStatus} = 'Licensed' AND ${facilities.acceptsAlwMediCal} = true)::int`,
+        smallFacilities: sql<number>`COUNT(*) FILTER (WHERE ${facilities.licenseStatus} = 'Licensed' AND ${facilities.capacity} BETWEEN 1 AND 6)::int`,
+        smallBeds: sql<number>`COALESCE(SUM(${facilities.capacity}) FILTER (WHERE ${facilities.licenseStatus} = 'Licensed' AND ${facilities.capacity} BETWEEN 1 AND 6), 0)::int`,
+        midFacilities: sql<number>`COUNT(*) FILTER (WHERE ${facilities.licenseStatus} = 'Licensed' AND ${facilities.capacity} BETWEEN 7 AND 49)::int`,
+        midBeds: sql<number>`COALESCE(SUM(${facilities.capacity}) FILTER (WHERE ${facilities.licenseStatus} = 'Licensed' AND ${facilities.capacity} BETWEEN 7 AND 49), 0)::int`,
+        largeFacilities: sql<number>`COUNT(*) FILTER (WHERE ${facilities.licenseStatus} = 'Licensed' AND ${facilities.capacity} >= 50)::int`,
+        largeBeds: sql<number>`COALESCE(SUM(${facilities.capacity}) FILTER (WHERE ${facilities.licenseStatus} = 'Licensed' AND ${facilities.capacity} >= 50), 0)::int`,
+        unspecifiedFacilities: sql<number>`COUNT(*) FILTER (WHERE ${facilities.licenseStatus} = 'Licensed' AND (${facilities.capacity} IS NULL OR ${facilities.capacity} <= 0))::int`,
+        zeroTypeALicensed: sql<number>`COUNT(*) FILTER (WHERE ${facilities.licenseStatus} = 'Licensed' AND (${facilities.inspectTypeA} + ${facilities.otherTypeA} + ${facilities.complaintTypeA}) = 0)::int`,
+        oneToTwoTypeALicensed: sql<number>`COUNT(*) FILTER (WHERE ${facilities.licenseStatus} = 'Licensed' AND (${facilities.inspectTypeA} + ${facilities.otherTypeA} + ${facilities.complaintTypeA}) BETWEEN 1 AND 2)::int`,
+        threePlusTypeALicensed: sql<number>`COUNT(*) FILTER (WHERE ${facilities.licenseStatus} = 'Licensed' AND (${facilities.inspectTypeA} + ${facilities.otherTypeA} + ${facilities.complaintTypeA}) >= 3)::int`,
+      })
+      .from(facilities),
+    db
+      .select({
+        county: sql<string>`UPPER(TRIM(${facilities.county}))`,
+        total: sql<number>`COUNT(*)::int`,
+        licensed: sql<number>`COUNT(*) FILTER (WHERE ${facilities.licenseStatus} = 'Licensed')::int`,
+        licensedBeds: sql<number>`COALESCE(SUM(${facilities.capacity}) FILTER (WHERE ${facilities.licenseStatus} = 'Licensed' AND ${facilities.capacity} > 0), 0)::int`,
+        alwLicensed: sql<number>`COUNT(*) FILTER (WHERE ${facilities.licenseStatus} = 'Licensed' AND ${facilities.acceptsAlwMediCal} = true)::int`,
+        zeroTypeALicensed: sql<number>`COUNT(*) FILTER (WHERE ${facilities.licenseStatus} = 'Licensed' AND (${facilities.inspectTypeA} + ${facilities.otherTypeA} + ${facilities.complaintTypeA}) = 0)::int`,
+        smallBoardAndCareLicensed: sql<number>`COUNT(*) FILTER (WHERE ${facilities.licenseStatus} = 'Licensed' AND ${facilities.facilityType} = 'RCFE_SMALL_BOARD_AND_CARE')::int`,
+      })
+      .from(facilities)
+      .where(sql`${facilities.county} IS NOT NULL AND UPPER(TRIM(${facilities.county})) <> 'OUT-OF-STATE'`)
+      .groupBy(sql`UPPER(TRIM(${facilities.county}))`)
+      .orderBy(desc(sql`COUNT(*) FILTER (WHERE ${facilities.licenseStatus} = 'Licensed')`)),
+    db
+      .select({
+        baseSection: citations.baseSection,
+        citationCount: sql<number>`COUNT(*)::int`,
+        facilitiesCited: sql<number>`COUNT(DISTINCT ${citations.cdssFacilityNumber})::int`,
+      })
+      .from(citations)
+      .where(sql`TRIM(${citations.baseSection}) <> ''`)
+      .groupBy(citations.baseSection)
+      .orderBy(desc(sql`COUNT(*)`))
+      .limit(10),
+    db
+      .select({
+        totalCitations: sql<number>`COUNT(*)::int`,
+      })
+      .from(citations),
+    db
+      .select({ finishedAt: syncRuns.finishedAt })
+      .from(syncRuns)
+      .where(and(eq(syncRuns.jobType, "cdss_csv"), eq(syncRuns.status, "succeeded")))
+      .orderBy(desc(syncRuns.finishedAt))
+      .limit(1),
+  ]);
+
+  const licensed = facAgg?.licensed ?? 0;
+  const licensedBeds = facAgg?.licensedBeds ?? 0;
+
+  const sizeTiers: SizeTierMetric[] = [
+    {
+      key: "small",
+      label: "Small Board & Care Homes",
+      rangeLabel: "1–6 beds",
+      facilities: facAgg?.smallFacilities ?? 0,
+      beds: facAgg?.smallBeds ?? 0,
+      facilitySharePct: roundPct(facAgg?.smallFacilities ?? 0, licensed),
+      bedSharePct: roundPct(facAgg?.smallBeds ?? 0, licensedBeds),
+    },
+    {
+      key: "mid",
+      label: "Mid-Size Assisted Living",
+      rangeLabel: "7–49 beds",
+      facilities: facAgg?.midFacilities ?? 0,
+      beds: facAgg?.midBeds ?? 0,
+      facilitySharePct: roundPct(facAgg?.midFacilities ?? 0, licensed),
+      bedSharePct: roundPct(facAgg?.midBeds ?? 0, licensedBeds),
+    },
+    {
+      key: "large",
+      label: "Large Senior Communities",
+      rangeLabel: "50+ beds",
+      facilities: facAgg?.largeFacilities ?? 0,
+      beds: facAgg?.largeBeds ?? 0,
+      facilitySharePct: roundPct(facAgg?.largeFacilities ?? 0, licensed),
+      bedSharePct: roundPct(facAgg?.largeBeds ?? 0, licensedBeds),
+    },
+  ];
+
+  if ((facAgg?.unspecifiedFacilities ?? 0) > 0) {
+    sizeTiers.push({
+      key: "unspecified",
+      label: "Capacity Unspecified",
+      rangeLabel: "Not listed",
+      facilities: facAgg?.unspecifiedFacilities ?? 0,
+      beds: 0,
+      facilitySharePct: roundPct(facAgg?.unspecifiedFacilities ?? 0, licensed),
+      bedSharePct: 0,
+    });
+  }
+
+  const counties: CountyInsightRow[] = countyRows.map((r) => ({
+    county: r.county,
+    slug: r.county.toLowerCase().replace(/\s+/g, "-"),
+    total: r.total,
+    licensed: r.licensed,
+    licensedBeds: r.licensedBeds,
+    alwLicensed: r.alwLicensed,
+    zeroTypeALicensed: r.zeroTypeALicensed,
+    smallBoardAndCareLicensed: r.smallBoardAndCareLicensed,
+  }));
+
+  const topCitations: TopCitationMetric[] = topCitationRows.map((r) => {
+    const def = lookupRegulation(r.baseSection);
+    return {
+      baseSection: def.code,
+      authority: def.authority,
+      title: def.title,
+      summary: def.summary,
+      citationCount: r.citationCount,
+      facilitiesCited: r.facilitiesCited,
+    };
+  });
+
+  return {
+    totals: {
+      licensed,
+      licensedBeds,
+      alwLicensed: facAgg?.alwLicensed ?? 0,
+      zeroTypeALicensed: facAgg?.zeroTypeALicensed ?? 0,
+      oneToTwoTypeALicensed: facAgg?.oneToTwoTypeALicensed ?? 0,
+      threePlusTypeALicensed: facAgg?.threePlusTypeALicensed ?? 0,
+      countiesWithLicensed: counties.filter((c) => c.licensed > 0).length,
+      countiesWithAlw: counties.filter((c) => c.alwLicensed > 0).length,
+      totalCitationsRecorded: citationTotalRow?.totalCitations ?? 0,
+    },
+    sizeTiers,
+    topCitations,
+    counties,
     lastSuccessfulSyncAt: lastSync?.finishedAt ? lastSync.finishedAt.toISOString() : null,
   };
 }

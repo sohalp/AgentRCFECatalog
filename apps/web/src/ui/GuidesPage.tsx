@@ -1,4 +1,11 @@
+import type { StatewideInsightsSnapshot } from "@rcfe/db";
 import type { RegulatoryGuide } from "../agent/guides.js";
+import {
+  CaliforniaCountyMap,
+  SmallHomeParadoxChart,
+  TopCitationsChart,
+  TypeADistributionChart,
+} from "./Visuals.js";
 
 export function GuidesIndexPage(props: { guides: RegulatoryGuide[] }) {
   return (
@@ -33,8 +40,12 @@ export function GuidesIndexPage(props: { guides: RegulatoryGuide[] }) {
   );
 }
 
-export function GuideDetailPage(props: { guide: RegulatoryGuide; otherGuides: RegulatoryGuide[] }) {
-  const { guide, otherGuides } = props;
+export function GuideDetailPage(props: {
+  guide: RegulatoryGuide;
+  otherGuides: RegulatoryGuide[];
+  insights?: StatewideInsightsSnapshot;
+}) {
+  const { guide, otherGuides, insights } = props;
   return (
     <>
       <nav class="breadcrumb" aria-label="Breadcrumb">
@@ -81,6 +92,38 @@ export function GuideDetailPage(props: { guide: RegulatoryGuide; otherGuides: Re
           </a>
         </div>
       </article>
+
+      {insights && guide.slug === "type-a-vs-type-b-citations" ? (
+        <>
+          <TypeADistributionChart
+            licensed={insights.totals.licensed}
+            zeroTypeA={insights.totals.zeroTypeALicensed}
+            oneToTwoTypeA={insights.totals.oneToTwoTypeALicensed}
+            threePlusTypeA={insights.totals.threePlusTypeALicensed}
+          />
+          <TopCitationsChart
+            topCitations={insights.topCitations}
+            totalCitationsRecorded={insights.totals.totalCitationsRecorded}
+          />
+        </>
+      ) : null}
+
+      {insights && guide.slug === "medi-cal-assisted-living-waiver-alw" ? (
+        <CaliforniaCountyMap
+          counties={insights.counties}
+          id="guide-alw-map"
+          defaultLens="alw"
+          heading="California Counties with Active Medi-Cal ALW Homes"
+        />
+      ) : null}
+
+      {insights && guide.slug === "board-and-care-vs-assisted-living-california" ? (
+        <SmallHomeParadoxChart
+          sizeTiers={insights.sizeTiers}
+          totalLicensed={insights.totals.licensed}
+          totalBeds={insights.totals.licensedBeds}
+        />
+      ) : null}
 
       <section class="panel" aria-labelledby="guide-faq-heading">
         <h2 id="guide-faq-heading">Frequently Asked Questions</h2>

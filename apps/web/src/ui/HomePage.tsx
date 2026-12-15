@@ -1,6 +1,7 @@
-import type { CountyCatalogSummary, FacilitySearchPage } from "@rcfe/db";
+import type { CountyCatalogSummary, FacilitySearchPage, StatewideInsightsSnapshot } from "@rcfe/db";
 import type { CanonicalFacility } from "@rcfe/shared";
 import type { ParsedSearchQuery } from "../query-params.js";
+import { SmallHomeParadoxChart } from "./Visuals.js";
 
 export function formatFacilityTypeShort(code: string): string {
   if (code === "RCFE_SMALL_BOARD_AND_CARE") return "Small Home (1–6 Beds)";
@@ -111,6 +112,8 @@ export function HomePage(props: {
   page: FacilitySearchPage;
   params: ParsedSearchQuery;
   validationError?: string;
+  insights?: StatewideInsightsSnapshot;
+  showVisualHighlights?: boolean;
 }) {
   const t = props.summary.totals;
   const { page, params } = props;
@@ -152,6 +155,15 @@ export function HomePage(props: {
           </span>
         </div>
       </section>
+
+      {props.showVisualHighlights && props.insights ? (
+        <SmallHomeParadoxChart
+          sizeTiers={props.insights.sizeTiers}
+          totalLicensed={props.insights.totals.licensed}
+          totalBeds={props.insights.totals.licensedBeds}
+          compact
+        />
+      ) : null}
 
       <section class="panel" aria-label="Search California RCFEs">
         <form method="get" action="/">

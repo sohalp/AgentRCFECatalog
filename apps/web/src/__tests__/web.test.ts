@@ -130,9 +130,110 @@ function createFakeWebRepo(): WebRepository {
     },
     async listTopCounties() {
       return [
-        { county: "PLACER", slug: "placer", total: 375, licensed: 240, alwLicensed: 0 },
-        { county: "SACRAMENTO", slug: "sacramento", total: 1121, licensed: 700, alwLicensed: 77 },
+        {
+          county: "PLACER",
+          slug: "placer",
+          total: 375,
+          licensed: 240,
+          licensedBeds: 4289,
+          alwLicensed: 0,
+          zeroTypeALicensed: 168,
+        },
+        {
+          county: "SACRAMENTO",
+          slug: "sacramento",
+          total: 1121,
+          licensed: 700,
+          licensedBeds: 10468,
+          alwLicensed: 77,
+          zeroTypeALicensed: 384,
+        },
       ];
+    },
+    async getStatewideInsights() {
+      return {
+        totals: {
+          licensed: 8667,
+          licensedBeds: 212766,
+          alwLicensed: 1090,
+          zeroTypeALicensed: 4431,
+          oneToTwoTypeALicensed: 2167,
+          threePlusTypeALicensed: 2069,
+          countiesWithLicensed: 49,
+          countiesWithAlw: 15,
+          totalCitationsRecorded: 60090,
+        },
+        sizeTiers: [
+          {
+            key: "small",
+            label: "Small Board & Care Homes",
+            rangeLabel: "1–6 beds",
+            facilities: 6982,
+            beds: 41032,
+            facilitySharePct: 80.6,
+            bedSharePct: 19.3,
+          },
+          {
+            key: "mid",
+            label: "Mid-Size Assisted Living",
+            rangeLabel: "7–49 beds",
+            facilities: 621,
+            beds: 13608,
+            facilitySharePct: 7.2,
+            bedSharePct: 6.4,
+          },
+          {
+            key: "large",
+            label: "Large Senior Communities",
+            rangeLabel: "50+ beds",
+            facilities: 1064,
+            beds: 158126,
+            facilitySharePct: 12.3,
+            bedSharePct: 74.3,
+          },
+        ],
+        topCitations: [
+          {
+            baseSection: "87465",
+            authority: "Title 22 CCR",
+            title: "Incidental Medical and Dental Care Services",
+            summary: "Medication storage, MAR documentation, and medical follow-up.",
+            citationCount: 7200,
+            facilitiesCited: 3382,
+          },
+          {
+            baseSection: "87303",
+            authority: "Title 22 CCR",
+            title: "Maintenance and Operation",
+            summary: "Clean, safe, sanitary physical plant and hazard control.",
+            citationCount: 6077,
+            facilitiesCited: 2909,
+          },
+        ],
+        counties: [
+          {
+            county: "PLACER",
+            slug: "placer",
+            total: 375,
+            licensed: 240,
+            licensedBeds: 4289,
+            alwLicensed: 0,
+            zeroTypeALicensed: 168,
+            smallBoardAndCareLicensed: 200,
+          },
+          {
+            county: "SACRAMENTO",
+            slug: "sacramento",
+            total: 1121,
+            licensed: 700,
+            licensedBeds: 10468,
+            alwLicensed: 77,
+            zeroTypeALicensed: 384,
+            smallBoardAndCareLicensed: 600,
+          },
+        ],
+        lastSuccessfulSyncAt: "2026-12-14T14:00:23.000Z",
+      };
     },
     async listActiveCities() {
       return [
@@ -698,5 +799,70 @@ describe("@rcfe/web SSR, Agent Mirrors, OpenAPI 3.1 & Anti-Slop Contracts", () =
     });
     expect(r404.status).toBe(404);
     expect(r404.headers.get("x-edge-cache")).toBeNull();
+  });
+
+  it("renders accessible Data Atlas (/insights), 58-county SVG map, Homes vs. Beds, Top Citations, and Markdown mirror", async () => {
+    const app = createWebApp(createFakeWebRepo(), {
+      baseUrl: "https://californiaresidentialcarefacility.com",
+    });
+
+    const res = await app.request("/insights");
+    expect(res.status).toBe(200);
+    expect(res.headers.get("vary")).toContain("Accept");
+    expect(res.headers.get("link")).toContain("/insights.md");
+    const html = await res.text();
+
+    // Exactly 1 H1 + accessible SVG roles
+    expect((html.match(/<h1[\s>]/g) ?? []).length).toBe(1);
+    expect(html).toContain("California Senior Care Data Atlas");
+    expect(html).toContain("The Small Home Paradox");
+    expect(html).toContain("Top 10 Most Cited California Title 22 Regulations");
+    expect(html).toContain("80.6%");
+    expect(html).toContain("74.3%");
+    expect(html).toContain("§ 87465");
+
+    // All 58 California counties rendered in the interactive SVG map
+    const shapeMatches = html.match(/data-county-shape="true"/g) ?? [];
+    expect(shapeMatches.length).toBe(58);
+    expect(html).toContain('data-slug="placer"');
+    expect(html).toContain('data-slug="sacramento"');
+    expect(html).toContain('data-slug="alpine"');
+    // Counties with 0 records render as non-broken focusable <g>, counties with records render as <a>
+    expect(html).toContain('href="/county/sacramento"');
+    expect(html).not.toContain('href="/county/alpine"');
+
+    // Explicit .md mirror & Accept: text/markdown negotiation
+    const mdRes = await app.request("/insights.md");
+    expect(mdRes.status).toBe(200);
+    expect(mdRes.headers.get("content-type")).toContain("text/markdown");
+    const md = await mdRes.text();
+    expect(md).toContain("# California Senior Care Data Atlas");
+    expect(md).toContain("80.6%");
+    expect(md).toContain("§ 87465");
+
+    const negRes = await app.request("/insights", { headers: { Accept: "text/markdown" } });
+    expect(negRes.status).toBe(200);
+    expect(negRes.headers.get("content-type")).toContain("text/markdown");
+
+    // Homepage shows compact Homes vs. Beds chart on unfiltered landing, hides it when searching
+    const homeRes = await app.request("/");
+    const homeHtml = await homeRes.text();
+    expect(homeHtml).toContain("The Small Home Paradox");
+    const filteredHomeHtml = await (await app.request("/?city=Rocklin")).text();
+    expect(filteredHomeHtml).not.toContain("The Small Home Paradox");
+
+    // Counties page embeds the 58-county map & enriched table columns
+    const countiesHtml = await (await app.request("/counties")).text();
+    expect((countiesHtml.match(/data-county-shape="true"/g) ?? []).length).toBe(58);
+    expect(countiesHtml).toContain("Licensed Beds");
+    expect(countiesHtml).toContain("Zero Type A Rate");
+
+    // Regulatory guides embed their matching visuals
+    const citeGuideHtml = await (await app.request("/guides/type-a-vs-type-b-citations")).text();
+    expect(citeGuideHtml).toContain("Top 10 Most Cited California Title 22 Regulations");
+    const alwGuideHtml = await (await app.request("/guides/medi-cal-assisted-living-waiver-alw")).text();
+    expect((alwGuideHtml.match(/data-county-shape="true"/g) ?? []).length).toBe(58);
+    const sizeGuideHtml = await (await app.request("/guides/board-and-care-vs-assisted-living-california")).text();
+    expect(sizeGuideHtml).toContain("The Small Home Paradox");
   });
 });
