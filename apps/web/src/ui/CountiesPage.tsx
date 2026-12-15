@@ -1,6 +1,7 @@
 import type { CountyCatalogSummary, FacilitySearchPage } from "@rcfe/db";
 import type { CountyDirectoryEntry } from "../repository.js";
 import { FacilityCard } from "./HomePage.js";
+import { NeighborhoodMapPanel } from "./InteractiveTools.js";
 import { CaliforniaCountyMap } from "./Visuals.js";
 
 export function CountiesIndexPage(props: { counties: CountyDirectoryEntry[] }) {
@@ -128,6 +129,12 @@ export function CountyDetailPage(props: {
           <span class="stat-note">{t.pending} pending · {t.closed} closed</span>
         </div>
       </section>
+
+      <NeighborhoodMapPanel
+        hits={page.hits}
+        id="county-neighborhood-map"
+        label={`${props.countyName} County Facility Map`}
+      />
 
       <div class="facility-list">
         {page.hits.map((hit) => (

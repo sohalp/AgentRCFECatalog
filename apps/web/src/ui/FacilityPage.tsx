@@ -68,6 +68,16 @@ export function FacilityPage(props: {
             >
               Official CDSS Record
             </a>
+            <button
+              type="button"
+              class="compare-btn"
+              data-compare-toggle
+              data-facility-id={f.cdss_facility_number}
+              data-facility-name={f.name}
+              aria-pressed="false"
+            >
+              + Compare
+            </button>
             <a class="btn-secondary" href={`/facility/${f.cdss_facility_number}.md`}>
               Markdown (.md)
             </a>

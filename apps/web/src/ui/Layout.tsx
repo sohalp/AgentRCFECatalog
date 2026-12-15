@@ -1,6 +1,7 @@
 import { raw } from "hono/html";
 import type { PropsWithChildren } from "hono/jsx";
 import { buildWebMcpBootstrapScript, type WebMcpToolContract } from "../agent/webmcp.js";
+import { buildCompareTrayScript } from "./InteractiveTools.js";
 
 export interface LayoutProps {
   title: string;
@@ -37,7 +38,7 @@ export function Layout(props: PropsWithChildren<LayoutProps>) {
         {props.markdownAlternateUrl ? (
           <link rel="alternate" type="text/markdown" href={props.markdownAlternateUrl} />
         ) : null}
-        <link rel="stylesheet" href="/assets/styles.css" />
+        <link rel="stylesheet" href="/assets/styles.css?v=3" />
         {jsonLdScripts}
         {webMcpScripts}
       </head>
@@ -53,11 +54,11 @@ export function Layout(props: PropsWithChildren<LayoutProps>) {
             </a>
             <nav class="site-nav" aria-label="Primary navigation">
               <a href="/">Search</a>
+              <a href="/compare">Compare</a>
               <a href="/insights">Data Atlas</a>
               <a href="/cities">Cities</a>
               <a href="/counties">Counties</a>
               <a href="/guides">Guides</a>
-              <a href="/llms.txt">llms.txt</a>
             </nav>
           </div>
         </header>
@@ -74,8 +75,9 @@ export function Layout(props: PropsWithChildren<LayoutProps>) {
               official state inspection record.
             </div>
             <div>
-              <a href="/insights">Data Atlas</a> &middot; <a href="/cities">Cities</a> &middot;{" "}
-              <a href="/guides">Guides</a> &middot; <a href="/llms.txt">llms.txt</a> &middot;{" "}
+              <a href="/compare">Compare</a> &middot; <a href="/insights">Data Atlas</a> &middot;{" "}
+              <a href="/cities">Cities</a> &middot; <a href="/guides">Guides</a> &middot;{" "}
+              <a href="/llms.txt">llms.txt</a> &middot;{" "}
               <a href="/.well-known/mcp/server-card.json">MCP Card</a> &middot;{" "}
               <a href="https://glama.ai/mcp/connectors/com.californiaresidentialcarefacility/california-rcfe-catalog">
                 Glama Connector
@@ -84,6 +86,14 @@ export function Layout(props: PropsWithChildren<LayoutProps>) {
             </div>
           </div>
         </footer>
+        <aside
+          id="rcfe-compare-tray"
+          class="compare-tray"
+          role="region"
+          aria-label="Facility comparison tray"
+          hidden
+        ></aside>
+        {raw(`<script>${buildCompareTrayScript()}</script>`)}
       </body>
     </html>
   );

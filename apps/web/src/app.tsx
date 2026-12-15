@@ -12,6 +12,7 @@ import {
   buildWebsiteJsonLd,
 } from "./agent/jsonld.js";
 import { buildRegulatoryGuides, renderGuideMarkdown } from "./agent/guides.js";
+import { renderCompareMarkdown } from "./agent/compare-markdown.js";
 import { renderInsightsMarkdown } from "./agent/insights-markdown.js";
 import {
   renderCityMarkdown,
@@ -39,6 +40,7 @@ import {
 import { SearchQueryParamsSchema, toFacilitySearchFilter } from "./query-params.js";
 import { formatCityDisplayName, slugToCounty, type WebRepository } from "./repository.js";
 import { CitiesIndexPage, CityDetailPage } from "./ui/CitiesPage.js";
+import { ComparePage } from "./ui/ComparePage.js";
 import { CountiesIndexPage, CountyDetailPage } from "./ui/CountiesPage.js";
 import { FacilityPage } from "./ui/FacilityPage.js";
 import { GuideDetailPage, GuidesIndexPage } from "./ui/GuidesPage.js";
@@ -141,6 +143,7 @@ export function createWebApp(repo: WebRepository, options: CreateWebAppOptions =
       version: "0.4.1",
       endpoints: {
         web: "/",
+        compare: "/compare",
         insights: "/insights",
         cities: "/cities",
         counties: "/counties",
@@ -812,6 +815,67 @@ export function createWebApp(repo: WebRepository, options: CreateWebAppOptions =
   };
   app.get("/insights", (c) => serveInsights(c, false));
   app.get("/insights.md", (c) => serveInsights(c, true));
+
+  // Shareable Side-by-Side Facility Comparison Matrix (/compare and /compare.md + Accept: text/markdown)
+  const serveCompare = async (c: Context, explicitMarkdown: boolean) => {
+    const baseUrl = resolveBaseUrl(c.req.url, options.baseUrl);
+    const wantsMarkdown = explicitMarkdown || prefersMarkdown(c.req.header("accept"));
+    const rawIdsParam = (c.req.query("ids") ?? "").trim();
+    const rawIds = rawIdsParam
+      .split(/[\s,]+/)
+      .map((s) => s.trim())
+      .filter(Boolean)
+      .slice(0, 5);
+
+    const result = await repo.compareFacilities(rawIds);
+    const normalizedIdsStr = result.facilities.map((f) => f.cdss_facility_number).join(",");
+    const shareUrl = normalizedIdsStr
+      ? `${baseUrl}/compare?ids=${encodeURIComponent(normalizedIdsStr)}`
+      : `${baseUrl}/compare`;
+    const mdAlternateUrl = normalizedIdsStr
+      ? `${baseUrl}/compare.md?ids=${encodeURIComponent(normalizedIdsStr)}`
+      : `${baseUrl}/compare.md`;
+
+    if (result.facilities.length > 0) {
+      analytics.capture(
+        "facilities_compared",
+        {
+          channel: wantsMarkdown ? "markdown" : "html",
+          facility_count: result.facilities.length,
+          facility_ids: result.facilities.map((f) => f.cdss_facility_number),
+        },
+        extractRequestMeta(c.req.raw.headers),
+        getSafeWaitUntil(c),
+      );
+    }
+
+    c.header("Cache-Control", "public, max-age=300, s-maxage=3600, stale-while-revalidate=86400");
+    c.header("Vary", "Accept");
+    c.header("Link", `<${mdAlternateUrl}>; rel="alternate"; type="text/markdown"`);
+
+    if (wantsMarkdown) {
+      c.header("Content-Type", "text/markdown; charset=utf-8");
+      return c.body(renderCompareMarkdown(result, baseUrl));
+    }
+
+    const title =
+      result.facilities.length > 0
+        ? `Compare ${result.facilities.length} California RCFEs — California RCFE Catalog`
+        : "Compare California Senior Care Homes Side by Side — California RCFE Catalog";
+
+    return c.html(
+      <Layout
+        title={title}
+        description="Side-by-side comparison of California senior care homes (RCFEs) on CDSS license status, bed capacity, Type A/B citations, substantiated complaints, and Medi-Cal ALW eligibility."
+        canonicalUrl={shareUrl}
+        markdownAlternateUrl={mdAlternateUrl}
+      >
+        <ComparePage result={result} shareUrl={shareUrl} rawIdsParam={rawIdsParam} />
+      </Layout>,
+    );
+  };
+  app.get("/compare", (c) => serveCompare(c, false));
+  app.get("/compare.md", (c) => serveCompare(c, true));
 
   // Counties Index (/counties)
   app.get("/counties", async (c) => {

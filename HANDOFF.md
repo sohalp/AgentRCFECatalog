@@ -1,6 +1,6 @@
 # Project Handoff — AgentRCFECatalog
 
-**Last updated:** 2026-12-14  
+**Last updated:** 2026-12-15  
 **Workspace:** `/Users/luna/Dev/AgentRCFECatalog`  
 **Budget constraint:** Strictly **\$0** (local-first & forever-free cloud tiers only)
 
@@ -11,9 +11,11 @@
 Phase 1 (Data Engine), Phase 2 (`apps/mcp` + `apps/web`), **permanent \$0 cloud production**, and **Agent Discovery & Indexing Boost (v0.4.1)** are live and verified:
 
 - **Live Production URL (Unified Web + REST API + Remote MCP):** https://californiaresidentialcarefacility.com
-  - Directory & Search (`WebSite` + `Dataset` JSON-LD + RFC 8288 `Link` headers): https://californiaresidentialcarefacility.com/
-  - All 534 California Cities (+ `.md` mirrors): https://californiaresidentialcarefacility.com/cities (e.g. `/city/rocklin`, `/city/rocklin.md`)
-  - 3 Live-Data Regulatory Guides (+ `.md` mirrors): https://californiaresidentialcarefacility.com/guides
+  - Directory & Search (`WebSite` + `Dataset` JSON-LD + RFC 8288 `Link` headers + On-Demand Neighborhood Map): https://californiaresidentialcarefacility.com/
+  - California Senior Care Data Atlas (+ `.md` mirror, 58-County Interactive SVG Choropleth Map, Small Home Paradox, Type A Distribution, Top 10 Title 22 Citations): https://californiaresidentialcarefacility.com/insights
+  - Shareable Side-by-Side Facility Comparison Matrix (+ `.md` mirror, SVG proportional bars, sticky comparison tray): https://californiaresidentialcarefacility.com/compare
+  - All 534 California Cities (+ `.md` mirrors + On-Demand Neighborhood Map): https://californiaresidentialcarefacility.com/cities (e.g. `/city/rocklin`, `/city/rocklin.md`)
+  - 3 Live-Data Regulatory Guides (+ `.md` mirrors + matching embedded charts): https://californiaresidentialcarefacility.com/guides
   - Remote MCP Server (Streamable HTTP, 4 tools + 2 resources + 3 prompts + `canonical_url` citations): https://californiaresidentialcarefacility.com/mcp
   - Official MCP Registry Listing: `com.californiaresidentialcarefacility/california-rcfe-catalog@0.4.1` (`status: "active"` at https://registry.modelcontextprotocol.io/v0/servers?search=california-rcfe-catalog)
   - MCP Server Card (SEP-2127): https://californiaresidentialcarefacility.com/.well-known/mcp/server-card.json (and `/.well-known/mcp.json`)
@@ -38,6 +40,10 @@ Phase 1 (Data Engine), Phase 2 (`apps/mcp` + `apps/web`), **permanent \$0 cloud 
   - **`punkpeye/awesome-remote-mcp-servers`:** [PR #8335](https://github.com/punkpeye/awesome-remote-mcp-servers/pull/8335) open with CI passing (`endpoint-ok`, `has-connector`), awaiting maintainer merge.
   - **Smithery:** Self-serve submissions sunset Oct 31, 2026 (skipped).
   - **PulseMCP:** Manual submission form paused; auto-imports from Official MCP Registry once reopened.
+- **Accessible Data Visuals Suite — Batches 1–3 (Shipped Dec 15, Worker version `d95fa595`, `353.70 KiB` gzipped, `30/30` Vitest tests, `12/12` live Neon evals):**
+  - **Batch 1 (`b60c503`):** `/insights` Data Atlas (+ `/insights.md`), official Teale Albers 58-county California SVG choropleth map (`4` interactive lenses: Licensed Homes, Licensed Beds, Medi-Cal ALW Access across `15/58` counties, Zero Type A Rate), "Small Home Paradox" Homes vs. Beds split (`80.6%` homes / `19.3%` beds vs. `12.3%` large campuses / `74.3%` beds), Type A distribution strip, and Top 10 Title 22 Citations chart + tour questions across `/insights`, `/counties`, `/`, and all 3 `/guides/*` pages.
+  - **Batch 2 (`6e43e21`):** Pure-SSR **Peer Compliance Context** benchmark (`GROUPING SETS` county + size-tier cohort with automatic `<5` peer statewide fallback, 15-min isolate cache) and 2-lane chronological **CDSS Inspection & Complaint Timeline** + recency badge on all `13,380+` `/facility/:id` pages.
+  - **Batch 3:** On-demand lazy-loaded **Neighborhood Pin Map** (free Leaflet + CartoDB Positron tiles + offline SVG fallback) on `/`, `/city/:slug`, and `/county/:slug`; shareable **`/compare`** (+ `/compare.md`) visual matrix with SVG comparison bars, `+ Compare` buttons, sticky comparison tray, and versioned `/assets/styles.css?v=3` cache-busting.
 - **Owner Claim Portal (Phase 3):** Intentionally deferred until live public traffic & PostHog data prove demand.
 
 ### Live Data Currently Loaded in Local PostGIS

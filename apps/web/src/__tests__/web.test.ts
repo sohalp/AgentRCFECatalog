@@ -976,4 +976,56 @@ describe("@rcfe/web SSR, Agent Mirrors, OpenAPI 3.1 & Anti-Slop Contracts", () =
     expect(largeFallback.sizeCohort).toBe("large");
     expect(largeFallback.peerCount).toBe(1685);
   });
+
+  it("renders on-demand NeighborhoodMapPanel on search/city/county pages and shareable /compare visual matrix (+ .md)", async () => {
+    const app = createWebApp(createFakeWebRepo(), {
+      baseUrl: "https://californiaresidentialcarefacility.com",
+    });
+
+    // Neighborhood map panel appears on /, /city/rocklin, and /county/placer with lazy-load toggle (no eager Leaflet script tag)
+    for (const url of ["/", "/city/rocklin", "/county/placer"]) {
+      const html = await (await app.request(url)).text();
+      expect(html).toContain("data-map-toggle");
+      expect(html).toContain("data-rcfe-map-data");
+      expect(html).toContain("data-compare-toggle");
+      expect(html).toContain('id="rcfe-compare-tray"');
+      expect(html).not.toContain('<script src="https://unpkg.com/leaflet');
+    }
+
+    // /compare with 0 IDs renders builder & curated examples
+    const emptyRes = await app.request("/compare");
+    expect(emptyRes.status).toBe(200);
+    const emptyHtml = await emptyRes.text();
+    expect((emptyHtml.match(/<h1[\s>]/g) ?? []).length).toBe(1);
+    expect(emptyHtml).toContain("How to Build a Comparison Shortlist");
+
+    // /compare with 3 IDs (incl. 1 Probation + 1 missing ID) renders SVG bars, matrix, alerts, and copy button
+    const cmpRes = await app.request("/compare?ids=312700311,347000111,198603445,999999999");
+    expect(cmpRes.status).toBe(200);
+    expect(cmpRes.headers.get("vary")).toContain("Accept");
+    expect(cmpRes.headers.get("link")).toContain("/compare.md");
+    const cmpHtml = await cmpRes.text();
+    expect(cmpHtml).toContain("Visual Side-by-Side Compliance &amp; Size Comparison");
+    expect(cmpHtml).toContain("ABOUTLIFE CARE FACILITY");
+    expect(cmpHtml).toContain("SUNRISE ALW HOME");
+    expect(cmpHtml).toContain("PROBATION CARE HOME");
+    expect(cmpHtml).toContain("999999999");
+    expect(cmpHtml).toContain("REGULATORY NOTICE");
+    expect(cmpHtml).toContain('id="copy-compare-link"');
+
+    // /compare.md & Accept: text/markdown negotiation
+    const mdRes = await app.request("/compare.md?ids=312700311,347000111");
+    expect(mdRes.status).toBe(200);
+    expect(mdRes.headers.get("content-type")).toContain("text/markdown");
+    const md = await mdRes.text();
+    expect(md).toContain("# California RCFE Side-by-Side Comparison (2 Facilities)");
+    expect(md).toContain("ABOUTLIFE CARE FACILITY");
+    expect(md).toContain("SUNRISE ALW HOME");
+
+    const negRes = await app.request("/compare?ids=312700311,347000111", {
+      headers: { Accept: "text/markdown" },
+    });
+    expect(negRes.status).toBe(200);
+    expect(negRes.headers.get("content-type")).toContain("text/markdown");
+  });
 });

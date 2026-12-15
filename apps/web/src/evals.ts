@@ -709,6 +709,72 @@ async function main(): Promise<void> {
       }),
     );
 
+    // EVAL 12: On-Demand Neighborhood Pin Map & Shareable /compare Visual Matrix Accuracy
+    results.push(
+      await runEval("12_neighborhood_map_and_compare_matrix", async () => {
+        const compareIds = ["312700311", "312701001", "312700574"];
+        const [gtCompare, cmpHtmlRes, cmpMdRes, rocklinSearchRes, rocklinCityRes, placerCountyRes] =
+          await Promise.all([
+            repo.compareFacilities(compareIds),
+            fetch(`${baseUrl}/compare?ids=${compareIds.join(",")}`),
+            fetch(`${baseUrl}/compare.md?ids=${compareIds.join(",")}`),
+            fetch(`${baseUrl}/?city=Rocklin&radius_miles=10&max_capacity=6&zero_type_a=true`),
+            fetch(`${baseUrl}/city/rocklin`),
+            fetch(`${baseUrl}/county/placer`),
+          ]);
+
+        assert.equal(gtCompare.facilities.length, 3, "Expected all 3 Placer facilities in live DB");
+        assert.equal(cmpHtmlRes.status, 200);
+        assert.equal(cmpMdRes.status, 200);
+        assert.equal(rocklinSearchRes.status, 200);
+        assert.equal(rocklinCityRes.status, 200);
+        assert.equal(placerCountyRes.status, 200);
+
+        const [cmpHtml, cmpMd, searchHtml, cityHtml, countyHtml] = await Promise.all([
+          cmpHtmlRes.text(),
+          cmpMdRes.text(),
+          rocklinSearchRes.text(),
+          rocklinCityRes.text(),
+          placerCountyRes.text(),
+        ]);
+
+        // Verify exact parity on /compare HTML + Markdown
+        assert.equal((cmpHtml.match(/<h1[\s>]/g) ?? []).length, 1);
+        assert.ok(cmpHtml.includes("Visual Side-by-Side Compliance &amp; Size Comparison"));
+        for (const f of gtCompare.facilities) {
+          assert.ok(cmpHtml.includes(f.name), `/compare HTML missing ${f.name}`);
+          assert.ok(cmpMd.includes(f.name), `/compare.md missing ${f.name}`);
+          assert.ok(cmpHtml.includes(`CDSS #${f.cdss_facility_number}`));
+        }
+
+        // Verify NeighborhoodMapPanel embedded JSON coordinates are valid CA lat/lng and Leaflet is strictly lazy-loaded
+        const extractMapPoints = (html: string, label: string) => {
+          assert.ok(!html.includes('<script src="https://unpkg.com/leaflet'), `${label}: eager Leaflet script found`);
+          const m = html.match(/<script type="application\/json" data-rcfe-map-data>([\s\S]*?)<\/script>/);
+          assert.ok(m, `${label}: missing map JSON payload`);
+          const parsed = JSON.parse(m[1]!) as { points: Array<{ lat: number; lng: number }> };
+          assert.ok(parsed.points.length > 0, `${label}: empty map points`);
+          for (const pt of parsed.points) {
+            assert.ok(pt.lat >= 32 && pt.lat <= 42.5, `${label}: lat out of CA bounds (${pt.lat})`);
+            assert.ok(pt.lng >= -125 && pt.lng <= -114, `${label}: lng out of CA bounds (${pt.lng})`);
+          }
+          return parsed.points.length;
+        };
+
+        const searchPoints = extractMapPoints(searchHtml, "rocklin_search");
+        const cityPoints = extractMapPoints(cityHtml, "rocklin_city");
+        const countyPoints = extractMapPoints(countyHtml, "placer_county");
+
+        return {
+          comparedFacilitiesVerified: gtCompare.facilities.length,
+          rocklinSearchMappedPins: searchPoints,
+          rocklinCityMappedPins: cityPoints,
+          placerCountyMappedPins: countyPoints,
+          lazyLeafletVerified: true,
+        };
+      }),
+    );
+
     const passedCount = results.filter((r) => r.passed).length;
     console.log(
       JSON.stringify(

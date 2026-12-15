@@ -1,6 +1,7 @@
 import type { CountyCatalogSummary, FacilitySearchPage, StatewideInsightsSnapshot } from "@rcfe/db";
 import type { CanonicalFacility } from "@rcfe/shared";
 import type { ParsedSearchQuery } from "../query-params.js";
+import { NeighborhoodMapPanel } from "./InteractiveTools.js";
 import { SmallHomeParadoxChart } from "./Visuals.js";
 
 export function formatFacilityTypeShort(code: string): string {
@@ -102,6 +103,16 @@ export function FacilityCard(props: { facility: CanonicalFacility; distanceMiles
         <a href={f.provenance.source_url} rel="noopener noreferrer" target="_blank">
           Official CDSS record
         </a>
+        <button
+          type="button"
+          class="compare-btn"
+          data-compare-toggle
+          data-facility-id={f.cdss_facility_number}
+          data-facility-name={f.name}
+          aria-pressed="false"
+        >
+          + Compare
+        </button>
       </div>
     </article>
   );
@@ -330,11 +341,19 @@ export function HomePage(props: {
             </p>
           </div>
         ) : (
-          <div class="facility-list">
-            {page.hits.map((hit) => (
-              <FacilityCard facility={hit.facility} distanceMiles={hit.distanceMiles} />
-            ))}
-          </div>
+          <>
+            <NeighborhoodMapPanel
+              hits={page.hits}
+              searchCenter={page.searchCenter}
+              radiusMiles={params.radius_miles}
+              id="search-neighborhood-map"
+            />
+            <div class="facility-list">
+              {page.hits.map((hit) => (
+                <FacilityCard facility={hit.facility} distanceMiles={hit.distanceMiles} />
+              ))}
+            </div>
+          </>
         )}
 
         {hasPrev || hasNext ? (

@@ -959,6 +959,177 @@ h3 {
   flex-shrink: 0;
 }
 
+/* Batch 3: On-Demand Neighborhood Map & Compare Matrix */
+.viz-map-toggle-panel {
+  margin-bottom: 1.25rem;
+  padding: 0.9rem 1.15rem;
+}
+
+.viz-map-toggle-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+
+.viz-map-toggle-meta {
+  display: block;
+  font-size: 0.85rem;
+  color: var(--ink-secondary);
+}
+
+.viz-map-body {
+  margin-top: 0.9rem;
+}
+
+.viz-leaflet-canvas {
+  width: 100%;
+  height: 380px;
+  border: 1px solid var(--border-hairline);
+  border-radius: var(--radius-md);
+  background: var(--bg-paper);
+  overflow: hidden;
+}
+
+.viz-map-fallback {
+  padding: 0.75rem;
+}
+
+.map-popup {
+  font-family: var(--font-sans);
+  font-size: 0.85rem;
+  line-height: 1.45;
+  color: var(--ink-primary);
+  min-width: 190px;
+}
+
+.map-popup-meta {
+  color: var(--ink-secondary);
+  margin-top: 0.15rem;
+}
+
+.map-popup-stats {
+  margin-top: 0.35rem;
+}
+
+.map-popup-links {
+  display: flex;
+  gap: 0.75rem;
+  margin-top: 0.45rem;
+  font-weight: 600;
+}
+
+.compare-btn {
+  appearance: none;
+  background: var(--bg-subtle);
+  color: var(--ink-primary);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  padding: 0.25rem 0.6rem;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  font-family: var(--font-sans);
+  cursor: pointer;
+}
+
+.compare-btn:hover {
+  border-color: var(--brand-primary);
+  color: var(--brand-primary);
+}
+
+.compare-btn.is-selected {
+  background: var(--brand-tint);
+  border-color: var(--brand-primary);
+  color: var(--brand-primary);
+}
+
+.compare-tray {
+  position: sticky;
+  bottom: 0;
+  z-index: 90;
+  background: var(--bg-surface);
+  border-top: 2px solid var(--brand-primary);
+  padding: 0.75rem 0;
+}
+
+.compare-tray-inner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+
+.compare-tray-list {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.45rem;
+  font-size: 0.875rem;
+}
+
+.compare-tray-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  background: var(--bg-subtle);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  padding: 0.2rem 0.5rem;
+  font-size: 0.8125rem;
+}
+
+.compare-tray-x {
+  appearance: none;
+  border: none;
+  background: transparent;
+  color: var(--ink-secondary);
+  cursor: pointer;
+  font-size: 1rem;
+  line-height: 1;
+  padding: 0 0.1rem;
+}
+
+.compare-tray-x:hover {
+  color: var(--danger-ink);
+}
+
+.compare-tray-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.compare-form {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.85rem;
+  align-items: flex-end;
+}
+
+.compare-table th[scope="row"] {
+  background: var(--bg-paper);
+  color: var(--ink-secondary);
+  font-size: 0.825rem;
+  font-weight: 600;
+  text-transform: none;
+  letter-spacing: 0;
+  white-space: nowrap;
+}
+
+.compare-clean-cell {
+  color: var(--brand-primary);
+  font-weight: 700;
+}
+
+.compare-remove-link {
+  font-size: 0.75rem;
+  font-weight: 500;
+  color: var(--ink-muted);
+}
+
 .viz-tier-cards {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -1083,6 +1254,9 @@ h3 {
   }
   .viz-readout-grid {
     grid-template-columns: 1fr;
+  }
+  .viz-leaflet-canvas {
+    height: 300px;
   }
   .card-metrics {
     grid-template-columns: repeat(2, minmax(0, 1fr));

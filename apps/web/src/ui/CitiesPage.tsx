@@ -1,6 +1,7 @@
 import type { CityCatalogSummary, CityDirectoryRow, FacilitySearchPage } from "@rcfe/db/queries";
 import { countyToSlug, formatCityDisplayName } from "../repository.js";
 import { FacilityCard } from "./HomePage.js";
+import { NeighborhoodMapPanel } from "./InteractiveTools.js";
 
 const LAUNCH_CITY_SLUGS = new Set([
   "rocklin",
@@ -156,6 +157,12 @@ export function CityDetailPage(props: {
           </a>
         </div>
       </section>
+
+      <NeighborhoodMapPanel
+        hits={page.hits}
+        id="city-neighborhood-map"
+        label={`${displayCity} Neighborhood Map`}
+      />
 
       <div class="facility-list">
         {page.hits.map((hit) => (
