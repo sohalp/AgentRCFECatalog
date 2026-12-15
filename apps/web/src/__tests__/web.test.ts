@@ -735,8 +735,14 @@ describe("@rcfe/web SSR, Agent Mirrors, OpenAPI 3.1 & Anti-Slop Contracts", () =
     expect(posthog.classifyTrafficClass("Mozilla/5.0 (compatible; KeenableBot/1.0; +https://keenable.ai/bot)")).toBe("ai_crawler");
     expect(posthog.classifyTrafficClass("Mozilla/5.0 (compatible; MJ12bot/v1.4.8)")).toBe("seo_scraper");
     expect(posthog.classifyTrafficClass("Mozilla/5.0 (compatible; Googlebot/2.1)")).toBe("search_crawler");
+    expect(posthog.classifyTrafficClass("Mozilla/5.0 (compatible; Baiduspider/2.0; +http://www.baidu.com/search/spider.html)")).toBe("search_crawler");
+    expect(posthog.classifyTrafficClass("ActionEngineBot/0.1 (automated agent)")).toBe("ai_crawler");
+    expect(posthog.classifyTrafficClass("agentwebmap-bot/0.2 (+https://agentwebmap.com)")).toBe("ai_crawler");
+    expect(posthog.classifyTrafficClass("agent2tool-verify/1.0")).toBe("mcp_probe");
     expect(posthog.classifyTrafficClass("mcpbeat/0.1", "mcpbeat", "mcp_initialize")).toBe("mcp_probe");
-    expect(posthog.classifyTrafficClass("Mozilla/5.0 (Macintosh; Intel Mac OS X) Chrome/131.0.0.0 Safari/537.36")).toBe("human");
+    expect(posthog.classifyTrafficClass("Mozilla/5.0 (Macintosh; Intel Mac OS X) Chrome/131.0.0.0 Safari/537.36", null, "facility_viewed", null, "html")).toBe("human");
+    expect(posthog.classifyTrafficClass("Mozilla/5.0 (Linux; Android 10; K) Chrome/131.0.0.0", null, "facility_viewed", null, "markdown")).toBe("ai_crawler");
+    expect(posthog.classifyTrafficClass("Mozilla/5.0 (Linux; Android 10; K) Chrome/131.0.0.0", null, "facility_viewed", null, "api")).toBe("ai_crawler");
 
     const captured: Array<{ event: string; properties: Record<string, unknown> }> = [];
     const tracker = posthog.createPostHogTracker({
@@ -770,9 +776,9 @@ describe("@rcfe/web SSR, Agent Mirrors, OpenAPI 3.1 & Anti-Slop Contracts", () =
 
     await new Promise((r) => setTimeout(r, 20));
     expect(captured).toHaveLength(3);
-    expect(captured.map((e) => e.properties["traffic_class"])).toEqual([
-      "human",
+    expect(captured.map((e) => e.properties["traffic_class"]).sort()).toEqual([
       "ai_assistant",
+      "human",
       "search_crawler",
     ]);
     expect(captured.every((e) => e.properties["sample_rate"] === 1)).toBe(true);

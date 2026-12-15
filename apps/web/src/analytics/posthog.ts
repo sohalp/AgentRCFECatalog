@@ -59,9 +59,12 @@ const AI_CRAWLER_PATTERNS = [
   "duckassistbot",
   "riverbot",
   "keenablebot",
+  "shapbot",
+  "agentwebmap-bot",
+  "actionenginebot",
 ];
 
-const SEARCH_CRAWLER_PATTERNS = ["googlebot", "googleother", "bingbot", "applebot"];
+const SEARCH_CRAWLER_PATTERNS = ["googlebot", "googleother", "bingbot", "applebot", "baiduspider"];
 
 const MCP_PROBE_PATTERNS = [
   "probe",
@@ -96,6 +99,7 @@ const MCP_PROBE_PATTERNS = [
   "beyond-probe",
   "legion-tlog",
   "everymcp",
+  "agent2tool-verify",
 ];
 
 function includesAny(haystack: string, patterns: readonly string[]): boolean {
@@ -143,6 +147,8 @@ export function classifyTrafficClass(
   clientName?: string | null,
   event?: string,
   toolName?: string | null,
+  channel?: string | null,
+  contentNegotiated?: boolean,
 ): TrafficClass {
   const combined = `${clientName ?? ""} ${userAgent ?? ""}`.toLowerCase();
 
@@ -165,6 +171,10 @@ export function classifyTrafficClass(
     return "mcp_probe";
   }
   if (classifyAgentFamily(userAgent, clientName) === "browser") {
+    // Disguised Chrome scrapers frequently request .md mirrors or /api/v1 JSON directly
+    if (channel === "markdown" || channel === "api" || contentNegotiated === true) {
+      return "ai_crawler";
+    }
     return "human";
   }
   return "other";
@@ -282,7 +292,16 @@ export function createPostHogTracker(options: {
     capture(event, properties, meta, waitUntil) {
       const clientName = typeof properties["client_name"] === "string" ? properties["client_name"] : null;
       const toolName = typeof properties["tool_name"] === "string" ? properties["tool_name"] : null;
-      const trafficClass = classifyTrafficClass(meta.userAgent, clientName, event, toolName);
+      const channel = typeof properties["channel"] === "string" ? properties["channel"] : null;
+      const contentNegotiated = properties["content_negotiated"] === true;
+      const trafficClass = classifyTrafficClass(
+        meta.userAgent,
+        clientName,
+        event,
+        toolName,
+        channel,
+        contentNegotiated,
+      );
       const sampleRate = resolveEventSampleRate(event, properties, meta.userAgent, trafficClass, options.sampling);
 
       if (sampleRate <= 0 || (sampleRate < 1 && randomFn() >= sampleRate)) {
