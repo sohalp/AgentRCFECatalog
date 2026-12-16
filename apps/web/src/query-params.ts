@@ -27,7 +27,7 @@ const OptionalNonEmptyString = z.preprocess((val) => {
   if (val === undefined || val === null) return undefined;
   const s = String(val).trim();
   return s.length > 0 ? s : undefined;
-}, z.string().optional());
+}, z.string().max(120, "Search input must be 120 characters or fewer").optional());
 
 export const SearchQueryParamsSchema = z
   .object({
@@ -75,8 +75,8 @@ export const SearchQueryParamsSchema = z
     limit: OptionalInt.refine((v) => v === undefined || (v >= 1 && v <= 50), {
       message: "limit must be between 1 and 50",
     }),
-    offset: OptionalInt.refine((v) => v === undefined || v >= 0, {
-      message: "offset must be >= 0",
+    offset: OptionalInt.refine((v) => v === undefined || (v >= 0 && v <= 10000), {
+      message: "offset must be between 0 and 10000",
     }),
   })
   .superRefine((data, ctx) => {

@@ -1034,4 +1034,35 @@ describe("@rcfe/web SSR, Agent Mirrors, OpenAPI 3.1 & Anti-Slop Contracts", () =
     expect(negRes.status).toBe(200);
     expect(negRes.headers.get("content-type")).toContain("text/markdown");
   });
+
+  it("enforces CSP, Permissions-Policy, HSTS on HTTPS, Leaflet SRI hashes, input bounds, and MCP body limits", async () => {
+    const app = createWebApp(createFakeWebRepo(), {
+      baseUrl: "https://californiaresidentialcarefacility.com",
+    });
+
+    const res = await app.request("https://californiaresidentialcarefacility.com/");
+    expect(res.status).toBe(200);
+    expect(res.headers.get("content-security-policy")).toContain("default-src 'self'");
+    expect(res.headers.get("content-security-policy")).toContain("frame-ancestors 'none'");
+    expect(res.headers.get("permissions-policy")).toBe("camera=(), microphone=(), geolocation=()");
+    expect(res.headers.get("strict-transport-security")).toBe("max-age=31536000; includeSubDomains");
+
+    const html = await res.text();
+    expect(html).toContain("sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=");
+    expect(html).toContain("sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=");
+
+    // Reject oversized search query & offset
+    const longQ = await app.request(`https://californiaresidentialcarefacility.com/api/v1/facilities?q=${"a".repeat(121)}`);
+    expect(longQ.status).toBe(400);
+    const hugeOffset = await app.request("https://californiaresidentialcarefacility.com/api/v1/facilities?offset=999999");
+    expect(hugeOffset.status).toBe(400);
+
+    // Reject oversized POST /mcp payload (> 64 KiB)
+    const oversizedMcp = await app.request("https://californiaresidentialcarefacility.com/mcp", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/list", params: { pad: "x".repeat(70000) } }),
+    });
+    expect(oversizedMcp.status).toBe(413);
+  });
 });

@@ -496,12 +496,13 @@ export async function searchFacilitiesPage(
   }
 
   if (filter.query && filter.query.trim().length > 0) {
-    const pattern = `%${filter.query.trim()}%`;
+    const escaped = filter.query.trim().slice(0, 120).replace(/[\\%_]/g, "\\$&");
+    const pattern = `%${escaped}%`;
     conditions.push(
       or(
-        sql`${facilities.name} ILIKE ${pattern}`,
-        sql`${facilities.licensee} ILIKE ${pattern}`,
-        sql`${facilities.address} ILIKE ${pattern}`,
+        sql`${facilities.name} ILIKE ${pattern} ESCAPE '\\'`,
+        sql`${facilities.licensee} ILIKE ${pattern} ESCAPE '\\'`,
+        sql`${facilities.address} ILIKE ${pattern} ESCAPE '\\'`,
       )!,
     );
   }

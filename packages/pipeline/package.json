@@ -21,9 +21,9 @@
   "dependencies": {
     "@rcfe/db": "*",
     "@rcfe/shared": "*",
-    "csv-parse": "^5.6.0",
+    "csv-parse": "^7.0.3",
     "dotenv": "^16.4.7",
-    "drizzle-orm": "^0.38.3",
+    "drizzle-orm": "^0.45.4",
     "zod": "^3.24.1"
   }
 }

@@ -62,6 +62,6 @@ export function buildFacilityWebMcpContracts(
  * Safely no-ops on standard browsers with zero external runtime dependencies.
  */
 export function buildWebMcpBootstrapScript(contracts: WebMcpToolContract[]): string {
-  const serialized = JSON.stringify(contracts);
+  const serialized = JSON.stringify(contracts).replace(/</g, "\\u003c");
   return `(function(){if(typeof navigator==="undefined"||!navigator.modelContext||typeof navigator.modelContext.registerTool!=="function")return;var tools=${serialized};tools.forEach(function(t){try{navigator.modelContext.registerTool({name:t.name,description:t.description,inputSchema:t.inputSchema,execute:async function(args){var u=new URL(t.endpoint,window.location.origin);if(args&&t.name==="search_rcfes"){Object.keys(args).forEach(function(k){if(args[k]!==undefined&&args[k]!==null&&args[k]!=="")u.searchParams.set(k,String(args[k]));});}var r=await fetch(u.toString(),{headers:{Accept:"application/json"}});return await r.json();}});}catch(_){}});})();`;
 }

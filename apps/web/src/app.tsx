@@ -118,6 +118,14 @@ export function createWebApp(repo: WebRepository, options: CreateWebAppOptions =
     c.header("X-Content-Type-Options", "nosniff");
     c.header("Referrer-Policy", "strict-origin-when-cross-origin");
     c.header("X-Frame-Options", "DENY");
+    c.header("Permissions-Policy", "camera=(), microphone=(), geolocation=()");
+    c.header(
+      "Content-Security-Policy",
+      "default-src 'self'; script-src 'self' 'unsafe-inline' https://unpkg.com; style-src 'self' 'unsafe-inline' https://unpkg.com; img-src 'self' data: https://*.basemaps.cartocdn.com; connect-src 'self'; font-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'",
+    );
+    if (c.req.url.startsWith("https://")) {
+      c.header("Strict-Transport-Security", "max-age=31536000; includeSubDomains");
+    }
   });
 
   // Static design-system CSS & cached lightweight SVG favicon (avoids noisy /favicon.ico 404s)
@@ -276,9 +284,36 @@ export function createWebApp(repo: WebRepository, options: CreateWebAppOptions =
     const meta = extractRequestMeta(c.req.raw.headers);
     const waitUntil = getSafeWaitUntil(c);
 
+    const MAX_MCP_BODY_BYTES = 65536;
+    const contentLengthHeader = c.req.header("content-length");
+    if (contentLengthHeader) {
+      const declaredLen = Number.parseInt(contentLengthHeader, 10);
+      if (Number.isFinite(declaredLen) && declaredLen > MAX_MCP_BODY_BYTES) {
+        return c.json(
+          {
+            jsonrpc: "2.0",
+            error: { code: -32600, message: "Payload too large (max 64 KiB)." },
+            id: null,
+          },
+          413,
+        );
+      }
+    }
+
     let parsedBody: unknown;
     try {
-      parsedBody = await c.req.json();
+      const rawText = await c.req.text();
+      if (rawText.length > MAX_MCP_BODY_BYTES) {
+        return c.json(
+          {
+            jsonrpc: "2.0",
+            error: { code: -32600, message: "Payload too large (max 64 KiB)." },
+            id: null,
+          },
+          413,
+        );
+      }
+      parsedBody = JSON.parse(rawText);
     } catch {
       return c.json(
         {

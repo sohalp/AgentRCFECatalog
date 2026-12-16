@@ -1,5 +1,8 @@
 name: Daily California RCFE Data Sync
 
+permissions:
+  contents: read
+
 on:
   schedule:
     # Runs daily at 13:00 UTC (05:00 PST / 06:00 PDT)
