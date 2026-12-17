@@ -682,7 +682,7 @@ export function TypeADistributionChart(props: {
           </p>
         </div>
         <div class="actions-row">
-          <a class="btn-secondary" href="/?zero_type_a=true">
+          <a class="btn-secondary" rel="nofollow" href="/?zero_type_a=true">
             Search 0 Type A Homes
           </a>
         </div>

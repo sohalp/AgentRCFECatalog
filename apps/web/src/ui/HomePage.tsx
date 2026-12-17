@@ -295,16 +295,16 @@ export function HomePage(props: {
 
         <div class="presets">
           <span>Quick searches:</span>
-          <a class="preset-link" href="/?city=Rocklin&radius_miles=10&max_capacity=6&zero_type_a=true">
+          <a class="preset-link" rel="nofollow" href="/?city=Rocklin&radius_miles=10&max_capacity=6&zero_type_a=true">
             Rocklin 10 mi · ≤6 beds · 0 Type A
           </a>
-          <a class="preset-link" href="/?county=Sacramento&alw_only=true">
+          <a class="preset-link" rel="nofollow" href="/?county=Sacramento&alw_only=true">
             Sacramento · Medi-Cal ALW
           </a>
-          <a class="preset-link" href="/?county=Placer&sort_by=cleanest_compliance">
+          <a class="preset-link" rel="nofollow" href="/?county=Placer&sort_by=cleanest_compliance">
             Placer County · Cleanest Compliance
           </a>
-          <a class="preset-link" href="/?license_status=Probation">
+          <a class="preset-link" rel="nofollow" href="/?license_status=Probation">
             Statewide Probation Watchlist
           </a>
         </div>
@@ -337,7 +337,7 @@ export function HomePage(props: {
           <div class="panel">
             <p style="margin:0;">
               No facilities matched your current filters. Try widening the radius, switching status to{" "}
-              <a href="/?license_status=ALL">All Statuses</a>, or resetting filters.
+              <a rel="nofollow" href="/?license_status=ALL">All Statuses</a>, or resetting filters.
             </p>
           </div>
         ) : (
@@ -360,14 +360,14 @@ export function HomePage(props: {
           <nav class="pagination" aria-label="Results pagination">
             <div>
               {hasPrev ? (
-                <a class="btn-secondary" href={buildPageUrl(params, prevOffset)}>
+                <a class="btn-secondary" rel="nofollow" href={buildPageUrl(params, prevOffset)}>
                   &larr; Previous page
                 </a>
               ) : null}
             </div>
             <div>
               {hasNext ? (
-                <a class="btn-secondary" href={buildPageUrl(params, nextOffset)}>
+                <a class="btn-secondary" rel="nofollow" href={buildPageUrl(params, nextOffset)}>
                   Next page &rarr;
                 </a>
               ) : null}

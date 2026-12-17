@@ -104,7 +104,7 @@ export function CountyDetailPage(props: {
       <p class="lead">
         Showing actively licensed Residential Care Facilities for the Elderly in {props.countyName} County,
         California. Filter further by city, ZIP radius, or compliance history in{" "}
-        <a href={`/?county=${encodeURIComponent(props.countyName)}`}>Advanced Search</a>.
+        <a rel="nofollow" href={`/?county=${encodeURIComponent(props.countyName)}`}>Advanced Search</a>.
       </p>
 
       <section class="stats-strip tabular">
@@ -146,14 +146,18 @@ export function CountyDetailPage(props: {
         <nav class="pagination" aria-label="County pagination">
           <div>
             {hasPrev ? (
-              <a class="btn-secondary" href={`/county/${props.slug}?offset=${Math.max(0, page.offset - page.limit)}`}>
+              <a
+                class="btn-secondary"
+                rel="nofollow"
+                href={`/county/${props.slug}?offset=${Math.max(0, page.offset - page.limit)}`}
+              >
                 &larr; Previous page
               </a>
             ) : null}
           </div>
           <div>
             {hasNext ? (
-              <a class="btn-secondary" href={`/county/${props.slug}?offset=${page.offset + page.limit}`}>
+              <a class="btn-secondary" rel="nofollow" href={`/county/${props.slug}?offset=${page.offset + page.limit}`}>
                 Next page &rarr;
               </a>
             ) : null}

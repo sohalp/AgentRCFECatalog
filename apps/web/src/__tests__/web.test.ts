@@ -706,10 +706,17 @@ describe("@rcfe/web SSR, Agent Mirrors, OpenAPI 3.1 & Anti-Slop Contracts", () =
       expect(robotsText).toContain(`User-agent: ${bot}\nDisallow: /`);
     }
 
-    // Bulk crawlers directed away from duplicate /api/v1/ and query-string permutations
-    expect(robotsText).toContain("User-agent: GPTBot\nAllow: /\nDisallow: /api/v1/\nDisallow: /*?");
-    expect(robotsText).toContain("User-agent: ClaudeBot\nAllow: /\nDisallow: /api/v1/\nDisallow: /*?");
-    expect(robotsText).toContain("User-agent: Meta-WebIndexer\nAllow: /\nDisallow: /api/v1/\nDisallow: /*?");
+    // Bulk crawlers can fetch versioned CSS under /assets/ while skipping duplicate /api/v1/ and query-string permutations
+    expect(robotsText).toContain("User-agent: *\nContent-Signal: search=yes, ai-input=yes, ai-train=yes\nAllow: /\nAllow: /assets/\nDisallow: /api/v1/\nDisallow: /*?");
+    expect(robotsText).toContain("User-agent: GPTBot\nAllow: /\nAllow: /assets/\nDisallow: /api/v1/\nDisallow: /*?");
+    expect(robotsText).toContain("User-agent: ClaudeBot\nAllow: /\nAllow: /assets/\nDisallow: /api/v1/\nDisallow: /*?");
+    expect(robotsText).toContain("User-agent: Meta-WebIndexer\nAllow: /\nAllow: /assets/\nDisallow: /api/v1/\nDisallow: /*?");
+
+    // Core XML sitemap stays strictly focused on indexable HTML pages
+    const coreSm = await (await app.request("http://localhost:3000/sitemaps/core.xml")).text();
+    expect(coreSm).toContain("/insights</loc>");
+    expect(coreSm).not.toContain("/openapi.json</loc>");
+    expect(coreSm).not.toContain("/.well-known/api-catalog</loc>");
 
     // Lightweight cached favicon avoids 404 noise
     const favRes = await app.request("http://localhost:3000/favicon.ico");

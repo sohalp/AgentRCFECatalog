@@ -143,16 +143,16 @@ export function CityDetailPage(props: {
       <section class="panel">
         <div class="presets" style="margin-top:0;">
           <span>Filter {displayCity} area:</span>
-          <a class="preset-link" href={`/?city=${encodedCity}&radius_miles=10&max_capacity=6&zero_type_a=true`}>
+          <a class="preset-link" rel="nofollow" href={`/?city=${encodedCity}&radius_miles=10&max_capacity=6&zero_type_a=true`}>
             Within 10 mi &middot; ≤6 beds &middot; 0 Type A
           </a>
-          <a class="preset-link" href={`/?city=${encodedCity}&radius_miles=10`}>
+          <a class="preset-link" rel="nofollow" href={`/?city=${encodedCity}&radius_miles=10`}>
             All licensed within 10 mi
           </a>
-          <a class="preset-link" href={`/?city=${encodedCity}&alw_only=true`}>
+          <a class="preset-link" rel="nofollow" href={`/?city=${encodedCity}&alw_only=true`}>
             Medi-Cal ALW in {displayCity}
           </a>
-          <a class="preset-link" href={`/?city=${encodedCity}&license_status=ALL`}>
+          <a class="preset-link" rel="nofollow" href={`/?city=${encodedCity}&license_status=ALL`}>
             Include Closed &amp; Probation
           </a>
         </div>
@@ -176,6 +176,7 @@ export function CityDetailPage(props: {
             {hasPrev ? (
               <a
                 class="btn-secondary"
+                rel="nofollow"
                 href={`/city/${summary.slug}?offset=${Math.max(0, page.offset - page.limit)}`}
               >
                 &larr; Previous page
@@ -184,7 +185,7 @@ export function CityDetailPage(props: {
           </div>
           <div>
             {hasNext ? (
-              <a class="btn-secondary" href={`/city/${summary.slug}?offset=${page.offset + page.limit}`}>
+              <a class="btn-secondary" rel="nofollow" href={`/city/${summary.slug}?offset=${page.offset + page.limit}`}>
                 Next page &rarr;
               </a>
             ) : null}

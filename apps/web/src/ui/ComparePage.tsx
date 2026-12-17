@@ -180,7 +180,7 @@ export function ComparePage(props: {
             >
               Copy Share Link
             </button>
-            <a class="btn-secondary" href={`/compare.md?ids=${encodeURIComponent(idsQuery)}`}>
+            <a class="btn-secondary" rel="nofollow" href={`/compare.md?ids=${encodeURIComponent(idsQuery)}`}>
               Markdown (.md)
             </a>
           </div>
@@ -213,10 +213,10 @@ export function ComparePage(props: {
 
         <div class="presets">
           <span>Try a live California example:</span>
-          <a class="preset-link" href="/compare?ids=312700311,312701001,312700574">
+          <a class="preset-link" rel="nofollow" href="/compare?ids=312700311,312701001,312700574">
             Placer County: 6-Bed Homes vs. 100-Bed Campus
           </a>
-          <a class="preset-link" href="/compare?ids=312700311,317005428">
+          <a class="preset-link" rel="nofollow" href="/compare?ids=312700311,317005428">
             Rocklin: Clean-Record Small Home vs. Assisted Living
           </a>
         </div>
@@ -283,6 +283,7 @@ export function ComparePage(props: {
                           <div style="margin-top:0.35rem;">
                             <a
                               class="compare-remove-link"
+                              rel="nofollow"
                               href={remaining ? `/compare?ids=${encodeURIComponent(remaining)}` : "/compare"}
                             >
                               Remove

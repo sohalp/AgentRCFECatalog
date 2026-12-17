@@ -17,6 +17,7 @@ export function renderRobotsTxt(baseUrl: string): string {
 User-agent: *
 Content-Signal: search=yes, ai-input=yes, ai-train=yes
 Allow: /
+Allow: /assets/
 Disallow: /api/v1/
 Disallow: /*?
 
@@ -39,51 +40,61 @@ Allow: /
 # AI training/indexing crawlers & search engines (canonical pages + .md mirrors; skip /api/v1/ & query permutations)
 User-agent: GPTBot
 Allow: /
+Allow: /assets/
 Disallow: /api/v1/
 Disallow: /*?
 
 User-agent: ClaudeBot
 Allow: /
+Allow: /assets/
 Disallow: /api/v1/
 Disallow: /*?
 
 User-agent: PerplexityBot
 Allow: /
+Allow: /assets/
 Disallow: /api/v1/
 Disallow: /*?
 
 User-agent: Google-Extended
 Allow: /
+Allow: /assets/
 Disallow: /api/v1/
 Disallow: /*?
 
 User-agent: Applebot-Extended
 Allow: /
+Allow: /assets/
 Disallow: /api/v1/
 Disallow: /*?
 
 User-agent: DuckAssistBot
 Allow: /
+Allow: /assets/
 Disallow: /api/v1/
 Disallow: /*?
 
 User-agent: Bingbot
 Allow: /
+Allow: /assets/
 Disallow: /api/v1/
 Disallow: /*?
 
 User-agent: Amazonbot
 Allow: /
+Allow: /assets/
 Disallow: /api/v1/
 Disallow: /*?
 
 User-agent: Meta-ExternalAgent
 Allow: /
+Allow: /assets/
 Disallow: /api/v1/
 Disallow: /*?
 
 User-agent: Meta-WebIndexer
 Allow: /
+Allow: /assets/
 Disallow: /api/v1/
 Disallow: /*?
 
@@ -152,11 +163,6 @@ export function renderCoreSitemap(baseUrl: string): string {
     { loc: `${baseUrl}/guides/type-a-vs-type-b-citations`, changefreq: "weekly", priority: "0.85" },
     { loc: `${baseUrl}/guides/medi-cal-assisted-living-waiver-alw`, changefreq: "weekly", priority: "0.85" },
     { loc: `${baseUrl}/guides/board-and-care-vs-assisted-living-california`, changefreq: "weekly", priority: "0.85" },
-    { loc: `${baseUrl}/llms.txt`, changefreq: "daily", priority: "0.8" },
-    { loc: `${baseUrl}/llms-full.txt`, changefreq: "daily", priority: "0.8" },
-    { loc: `${baseUrl}/openapi.json`, changefreq: "weekly", priority: "0.7" },
-    { loc: `${baseUrl}/.well-known/api-catalog`, changefreq: "weekly", priority: "0.7" },
-    { loc: `${baseUrl}/.well-known/mcp/server-card.json`, changefreq: "weekly", priority: "0.7" },
   ];
 
   const body = urls
@@ -205,13 +211,20 @@ ${body}
 
 export function renderFacilitiesSitemap(
   baseUrl: string,
-  rows: ReadonlyArray<{ cdssFacilityNumber: string; updatedAt: Date }>,
+  rows: ReadonlyArray<{ cdssFacilityNumber: string; updatedAt: Date; licenseStatus?: string }>,
 ): string {
   const body = rows
     .map((r) => {
       const lastmod = r.updatedAt instanceof Date ? r.updatedAt.toISOString().slice(0, 10) : "";
       const lastmodTag = lastmod ? `<lastmod>${lastmod}</lastmod>` : "";
-      return `  <url><loc>${escapeXml(`${baseUrl}/facility/${r.cdssFacilityNumber}`)}</loc>${lastmodTag}<changefreq>weekly</changefreq><priority>0.6</priority></url>`;
+      const isActive =
+        !r.licenseStatus ||
+        r.licenseStatus === "Licensed" ||
+        r.licenseStatus === "Probation" ||
+        r.licenseStatus === "On Probation";
+      const priority = isActive ? "0.7" : "0.3";
+      const changefreq = isActive ? "weekly" : "monthly";
+      return `  <url><loc>${escapeXml(`${baseUrl}/facility/${r.cdssFacilityNumber}`)}</loc>${lastmodTag}<changefreq>${changefreq}</changefreq><priority>${priority}</priority></url>`;
     })
     .join("\n");
 

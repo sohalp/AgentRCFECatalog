@@ -50,7 +50,7 @@ export interface WebRepository {
   listFacilitySitemapPage(
     pageIndex: number,
     pageSize?: number,
-  ): Promise<Array<{ cdssFacilityNumber: string; updatedAt: Date }>>;
+  ): Promise<Array<{ cdssFacilityNumber: string; updatedAt: Date; licenseStatus?: string }>>;
 }
 
 export function countyToSlug(county: string): string {

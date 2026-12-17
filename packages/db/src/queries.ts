@@ -682,15 +682,17 @@ export async function listFacilitySitemapPage(
   db: QueryDbClient,
   pageIndex: number,
   pageSize = 2000,
-): Promise<Array<{ cdssFacilityNumber: string; updatedAt: Date }>> {
+): Promise<Array<{ cdssFacilityNumber: string; updatedAt: Date; licenseStatus: string }>> {
   const offset = Math.max(pageIndex, 0) * pageSize;
+  const activeSortRank = sql<number>`CASE WHEN ${facilities.licenseStatus} IN ('Licensed', 'Probation', 'On Probation') THEN 0 ELSE 1 END`;
   return db
     .select({
       cdssFacilityNumber: facilities.cdssFacilityNumber,
       updatedAt: facilities.updatedAt,
+      licenseStatus: facilities.licenseStatus,
     })
     .from(facilities)
-    .orderBy(asc(facilities.cdssFacilityNumber))
+    .orderBy(asc(activeSortRank), asc(facilities.cdssFacilityNumber))
     .limit(pageSize)
     .offset(offset);
 }
