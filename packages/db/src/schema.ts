@@ -220,7 +220,37 @@ export const facilityChangeEvents = pgTable(
   ],
 );
 
+export const facilityClaimRequests = pgTable(
+  "facility_claim_requests",
+  {
+    id: bigserial("id", { mode: "number" }).primaryKey(),
+    cdssFacilityNumber: varchar("cdss_facility_number", { length: 9 })
+      .notNull()
+      .references(() => facilities.cdssFacilityNumber, { onDelete: "cascade" }),
+    contactName: varchar("contact_name", { length: 120 }).notNull(),
+    role: varchar("role", { length: 40 }).notNull(),
+    email: varchar("email", { length: 160 }).notNull(),
+    phone: varchar("phone", { length: 32 }).notNull(),
+    phoneMatchesCdss: boolean("phone_matches_cdss").notNull().default(false),
+    openBeds: integer("open_beds"),
+    monthlyRateRange: varchar("monthly_rate_range", { length: 80 }),
+    notes: text("notes"),
+    verificationStatus: varchar("verification_status", { length: 32 })
+      .notNull()
+      .default("pending_verification"),
+    submitterIpHash: varchar("submitter_ip_hash", { length: 64 }),
+    userAgent: varchar("user_agent", { length: 256 }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    index("idx_claim_requests_facility_created").on(table.cdssFacilityNumber, table.createdAt),
+    index("idx_claim_requests_ip_created").on(table.submitterIpHash, table.createdAt),
+  ],
+);
+
 export type FacilityRow = typeof facilities.$inferSelect;
 export type NewFacilityRow = typeof facilities.$inferInsert;
 export type SyncRunRow = typeof syncRuns.$inferSelect;
 export type FacilityChangeEventRow = typeof facilityChangeEvents.$inferSelect;
+export type FacilityClaimRequestRow = typeof facilityClaimRequests.$inferSelect;
+export type NewFacilityClaimRequestRow = typeof facilityClaimRequests.$inferInsert;

@@ -1,8 +1,9 @@
 import { WebStandardStreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js";
-import { resolveFacilityPeerBenchmark } from "@rcfe/db/queries";
+import { resolveFacilityPeerBenchmark, type ClaimSubmitterRole } from "@rcfe/db/queries";
 import { createRcfeMcpServer } from "@rcfe/mcp/server";
 import { normalizeFacilityNumber } from "@rcfe/shared";
 import { Hono, type Context } from "hono";
+import { z } from "zod";
 import { buildApiCatalog } from "./agent/api-catalog.js";
 import {
   buildCityJsonLd,
@@ -40,6 +41,7 @@ import {
 import { SearchQueryParamsSchema, toFacilitySearchFilter } from "./query-params.js";
 import { formatCityDisplayName, slugToCounty, type WebRepository } from "./repository.js";
 import { CitiesIndexPage, CityDetailPage } from "./ui/CitiesPage.js";
+import { ClaimPage, type ClaimFormValues } from "./ui/ClaimPage.js";
 import { ComparePage } from "./ui/ComparePage.js";
 import { CountiesIndexPage, CountyDetailPage } from "./ui/CountiesPage.js";
 import { FacilityPage } from "./ui/FacilityPage.js";
@@ -66,6 +68,58 @@ export interface CreateWebAppOptions {
   posthogHost?: string;
   mcpRegistryAuth?: string;
   indexNowKey?: string;
+  claimWebhookUrl?: string;
+}
+
+const ClaimSubmissionSchema = z.object({
+  contact_name: z.string().trim().min(2, "Please enter your full name.").max(120, "Name must be 120 characters or fewer."),
+  role: z.enum(["owner", "administrator", "marketing_admissions", "authorized_representative"], {
+    errorMap: () => ({ message: "Please select your role at the facility." }),
+  }),
+  email: z.string().trim().email("Please enter a valid email address.").max(160, "Email must be 160 characters or fewer."),
+  phone: z
+    .string()
+    .trim()
+    .min(7, "Please enter a valid phone number.")
+    .max(32, "Phone number must be 32 characters or fewer.")
+    .refine((v) => v.replace(/\D/g, "").length >= 7, "Please enter a valid phone number with area code."),
+  open_beds: z
+    .string()
+    .trim()
+    .optional()
+    .transform((v) => (v === undefined || v === "" ? null : Number(v)))
+    .refine(
+      (n) => n === null || (Number.isInteger(n) && n >= 0 && n <= 500),
+      "Open beds must be a whole number between 0 and 500.",
+    ),
+  monthly_rate_range: z
+    .string()
+    .trim()
+    .max(80, "Monthly rate range must be 80 characters or fewer.")
+    .optional()
+    .transform((v) => (v && v.length > 0 ? v : null)),
+  notes: z
+    .string()
+    .trim()
+    .max(1000, "Notes must be 1,000 characters or fewer.")
+    .optional()
+    .transform((v) => (v && v.length > 0 ? v : null)),
+  attestation: z.literal("yes", {
+    errorMap: () => ({ message: "Please confirm you are an authorized facility representative." }),
+  }),
+});
+
+async function hashIpForClaimLimit(ip: string | null): Promise<string | null> {
+  if (!ip) return null;
+  try {
+    const bytes = new TextEncoder().encode(`rcfe-claim-v1:${ip.trim()}`);
+    const digest = await crypto.subtle.digest("SHA-256", bytes);
+    return Array.from(new Uint8Array(digest))
+      .map((b) => b.toString(16).padStart(2, "0"))
+      .join("");
+  } catch {
+    return null;
+  }
 }
 
 function resolveBaseUrl(reqUrl: string, configuredBaseUrl?: string): string {
@@ -634,6 +688,271 @@ export function createWebApp(repo: WebRepository, options: CreateWebAppOptions =
         webMcpContracts={webMcpContracts}
       >
         <FacilityPage profile={profile} benchmark={benchmark} />
+      </Layout>,
+    );
+  });
+
+  // Inbound Facility Owner Claim Form (GET & POST /facility/:id/claim — noindex, no-store, $0 native Neon capture)
+  app.get("/facility/:id/claim", async (c) => {
+    const baseUrl = resolveBaseUrl(c.req.url, options.baseUrl);
+    const normalizedId = normalizeFacilityNumber(c.req.param("id"));
+    c.header("Cache-Control", "no-store");
+    c.header("X-Robots-Tag", "noindex, nofollow");
+
+    const profile = await repo.getDetailedFacilityProfile(normalizedId);
+    if (!profile) {
+      return c.html(
+        <Layout
+          title={`Facility ${normalizedId} Not Found — California RCFE Catalog`}
+          description={`No California RCFE found with CDSS Facility Number ${normalizedId}.`}
+          canonicalUrl={`${baseUrl}/facility/${normalizedId}`}
+          robotsMeta="noindex, nofollow"
+        >
+          <h1>Facility Not Found</h1>
+          <p>
+            No California RCFE record was found for CDSS Facility Number <code class="mono">{normalizedId}</code>.{" "}
+            <a href="/">Return to the search directory.</a>
+          </p>
+        </Layout>,
+        404,
+      );
+    }
+
+    const f = profile.facility;
+    return c.html(
+      <Layout
+        title={`Claim Listing: ${f.name} (CDSS #${f.cdss_facility_number}) — California RCFE Catalog`}
+        description={`Claim the California RCFE Catalog profile for ${f.name} to share verified open beds and care details.`}
+        canonicalUrl={`${baseUrl}/facility/${f.cdss_facility_number}`}
+        robotsMeta="noindex, nofollow"
+      >
+        <ClaimPage profile={profile} />
+      </Layout>,
+    );
+  });
+
+  app.post("/facility/:id/claim", async (c) => {
+    const baseUrl = resolveBaseUrl(c.req.url, options.baseUrl);
+    const normalizedId = normalizeFacilityNumber(c.req.param("id"));
+    c.header("Cache-Control", "no-store");
+    c.header("X-Robots-Tag", "noindex, nofollow");
+
+    const MAX_CLAIM_BODY_BYTES = 8192;
+    const contentLengthHeader = c.req.header("content-length");
+    if (contentLengthHeader) {
+      const declaredLen = Number.parseInt(contentLengthHeader, 10);
+      if (Number.isFinite(declaredLen) && declaredLen > MAX_CLAIM_BODY_BYTES) {
+        return c.text("Claim payload too large (max 8 KiB).", 413);
+      }
+    }
+
+    const rawText = await c.req.text();
+    if (rawText.length > MAX_CLAIM_BODY_BYTES) {
+      return c.text("Claim payload too large (max 8 KiB).", 413);
+    }
+
+    const profile = await repo.getDetailedFacilityProfile(normalizedId);
+    if (!profile) {
+      return c.html(
+        <Layout
+          title={`Facility ${normalizedId} Not Found — California RCFE Catalog`}
+          description={`No California RCFE found with CDSS Facility Number ${normalizedId}.`}
+          canonicalUrl={`${baseUrl}/facility/${normalizedId}`}
+          robotsMeta="noindex, nofollow"
+        >
+          <h1>Facility Not Found</h1>
+          <p>
+            No California RCFE record was found for CDSS Facility Number <code class="mono">{normalizedId}</code>.{" "}
+            <a href="/">Return to the search directory.</a>
+          </p>
+        </Layout>,
+        404,
+      );
+    }
+
+    const f = profile.facility;
+    if (f.license_status === "Closed") {
+      return c.html(
+        <Layout
+          title={`Claim Listing: ${f.name} — California RCFE Catalog`}
+          description={`Closed facilities cannot publish open-bed listings.`}
+          canonicalUrl={`${baseUrl}/facility/${f.cdss_facility_number}`}
+          robotsMeta="noindex, nofollow"
+        >
+          <ClaimPage profile={profile} />
+        </Layout>,
+        400,
+      );
+    }
+
+    const form = new URLSearchParams(rawText);
+    const honeypot = (form.get("website_url") ?? "").trim();
+    if (honeypot.length > 0) {
+      // Silently accept bot honeypot submissions without persisting or alerting
+      return c.html(
+        <Layout
+          title={`Claim Received: ${f.name} — California RCFE Catalog`}
+          description={`Claim request received for ${f.name}.`}
+          canonicalUrl={`${baseUrl}/facility/${f.cdss_facility_number}`}
+          robotsMeta="noindex, nofollow"
+        >
+          <ClaimPage profile={profile} submitted={{ status: "honeypot" }} />
+        </Layout>,
+      );
+    }
+
+    const rawValues: Partial<ClaimFormValues> = {
+      contact_name: form.get("contact_name") ?? "",
+      role: (form.get("role") ?? "administrator") as ClaimSubmitterRole,
+      email: form.get("email") ?? "",
+      phone: form.get("phone") ?? "",
+      open_beds: form.get("open_beds") ?? "",
+      monthly_rate_range: form.get("monthly_rate_range") ?? "",
+      notes: form.get("notes") ?? "",
+      attestation: form.get("attestation") === "yes",
+    };
+
+    const parsed = ClaimSubmissionSchema.safeParse({
+      contact_name: rawValues.contact_name,
+      role: form.get("role") ?? "",
+      email: rawValues.email,
+      phone: rawValues.phone,
+      open_beds: rawValues.open_beds,
+      monthly_rate_range: rawValues.monthly_rate_range,
+      notes: rawValues.notes,
+      attestation: form.get("attestation") ?? "",
+    });
+
+    if (!parsed.success) {
+      const errorMessage = parsed.error.issues.map((i) => i.message).join(" ");
+      return c.html(
+        <Layout
+          title={`Claim Listing: ${f.name} — California RCFE Catalog`}
+          description={`Claim listing validation error for ${f.name}.`}
+          canonicalUrl={`${baseUrl}/facility/${f.cdss_facility_number}`}
+          robotsMeta="noindex, nofollow"
+        >
+          <ClaimPage profile={profile} values={rawValues} errorMessage={errorMessage} />
+        </Layout>,
+        400,
+      );
+    }
+
+    if (!repo.createFacilityClaimRequest) {
+      return c.html(
+        <Layout
+          title={`Claim Listing: ${f.name} — California RCFE Catalog`}
+          description={`Claim capture temporarily unavailable.`}
+          canonicalUrl={`${baseUrl}/facility/${f.cdss_facility_number}`}
+          robotsMeta="noindex, nofollow"
+        >
+          <ClaimPage
+            profile={profile}
+            values={rawValues}
+            errorMessage="Claim submissions are temporarily unavailable. Please try again shortly."
+          />
+        </Layout>,
+        503,
+      );
+    }
+
+    const meta = extractRequestMeta(c.req.raw.headers);
+    const submitterIpHash = await hashIpForClaimLimit(meta.ip);
+    const result = await repo.createFacilityClaimRequest({
+      cdssFacilityNumber: f.cdss_facility_number,
+      contactName: parsed.data.contact_name,
+      role: parsed.data.role,
+      email: parsed.data.email,
+      phone: parsed.data.phone,
+      openBeds: parsed.data.open_beds,
+      monthlyRateRange: parsed.data.monthly_rate_range,
+      notes: parsed.data.notes,
+      submitterIpHash,
+      userAgent: meta.userAgent,
+    });
+
+    if (result.status === "rate_limited") {
+      return c.html(
+        <Layout
+          title={`Claim Listing: ${f.name} — California RCFE Catalog`}
+          description={`Too many claim requests.`}
+          canonicalUrl={`${baseUrl}/facility/${f.cdss_facility_number}`}
+          robotsMeta="noindex, nofollow"
+        >
+          <ClaimPage
+            profile={profile}
+            values={rawValues}
+            errorMessage="Too many claim requests were submitted from this network in the last 24 hours. Please try again tomorrow."
+          />
+        </Layout>,
+        429,
+      );
+    }
+
+    if (result.status === "not_found") {
+      return c.text("Facility not found.", 404);
+    }
+
+    const waitUntil = getSafeWaitUntil(c);
+    if (result.status === "created") {
+      // Strictly PII-free PostHog event (never sends contact name, email, or phone)
+      analytics.capture(
+        "facility_claim_submitted",
+        {
+          channel: "html",
+          cdss_facility_number: f.cdss_facility_number,
+          county: f.location.county,
+          city: f.location.city,
+          license_status: f.license_status,
+          accepts_alw_medi_cal: f.accepts_alw_medi_cal,
+          role: parsed.data.role,
+          has_open_beds: parsed.data.open_beds !== null,
+          phone_matches_cdss: result.phoneMatchesCdss,
+        },
+        meta,
+        waitUntil,
+      );
+
+      if (options.claimWebhookUrl?.trim()) {
+        const webhookUrl = options.claimWebhookUrl.trim();
+        const summaryText = [
+          `New RCFE Claim #${result.id}: ${f.name} (CDSS #${f.cdss_facility_number}, ${f.location.city ?? ""}, ${f.location.county ?? ""} County)`,
+          `Role: ${parsed.data.role} | Open beds: ${parsed.data.open_beds ?? "unspecified"} | CDSS phone match: ${result.phoneMatchesCdss ? "YES" : "NO"}`,
+          `Dossier: ${baseUrl}/facility/${f.cdss_facility_number}`,
+        ].join("\n");
+        const notifyPromise = fetch(webhookUrl, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            text: summaryText,
+            content: summaryText,
+            claim_id: result.id,
+            cdss_facility_number: f.cdss_facility_number,
+            phone_matches_cdss: result.phoneMatchesCdss,
+          }),
+        }).catch(() => undefined);
+        if (waitUntil) {
+          waitUntil(notifyPromise);
+        } else {
+          void notifyPromise;
+        }
+      }
+    }
+
+    return c.html(
+      <Layout
+        title={`Claim Received: ${f.name} — California RCFE Catalog`}
+        description={`Claim request received for ${f.name}.`}
+        canonicalUrl={`${baseUrl}/facility/${f.cdss_facility_number}`}
+        robotsMeta="noindex, nofollow"
+      >
+        <ClaimPage
+          profile={profile}
+          submitted={{
+            status: result.status,
+            referenceId: result.id,
+          }}
+        />
       </Layout>,
     );
   });

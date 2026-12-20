@@ -2,16 +2,24 @@ import {
   lookupRegulation,
   normalizeCounty,
   normalizeFacilityNumber,
+  normalizePhone,
   normalizeZip,
   serializeCanonicalFacility,
   type CanonicalFacility,
   type FacilityTypeCode,
   type NormalizedLicenseStatus,
 } from "@rcfe/shared";
-import { and, asc, desc, eq, inArray, lte, or, sql, type SQL } from "drizzle-orm";
+import { and, asc, desc, eq, gte, inArray, lte, or, sql, type SQL } from "drizzle-orm";
 import type { PgDatabase, PgQueryResultHKT } from "drizzle-orm/pg-core";
 import type * as schema from "./schema.js";
-import { citations, complaints, facilities, inspections, syncRuns } from "./schema.js";
+import {
+  citations,
+  complaints,
+  facilities,
+  facilityClaimRequests,
+  inspections,
+  syncRuns,
+} from "./schema.js";
 
 export type QueryDbClient = PgDatabase<PgQueryResultHKT, typeof schema>;
 
@@ -1165,4 +1173,120 @@ export function resolveFacilityPeerBenchmark(
   }
 
   return table.statewide[cohort];
+}
+
+export type ClaimSubmitterRole =
+  | "owner"
+  | "administrator"
+  | "marketing_admissions"
+  | "authorized_representative";
+
+export interface CreateFacilityClaimInput {
+  cdssFacilityNumber: string;
+  contactName: string;
+  role: ClaimSubmitterRole;
+  email: string;
+  phone: string;
+  openBeds: number | null;
+  monthlyRateRange: string | null;
+  notes: string | null;
+  submitterIpHash: string | null;
+  userAgent: string | null;
+}
+
+export type CreateFacilityClaimResult =
+  | { status: "created"; id: number; phoneMatchesCdss: boolean }
+  | { status: "duplicate"; id: number; phoneMatchesCdss: boolean }
+  | { status: "rate_limited" }
+  | { status: "not_found" };
+
+export async function createFacilityClaimRequest(
+  db: QueryDbClient,
+  input: CreateFacilityClaimInput,
+): Promise<CreateFacilityClaimResult> {
+  const facilityId = normalizeFacilityNumber(input.cdssFacilityNumber);
+  const [fac] = await db
+    .select({
+      cdssFacilityNumber: facilities.cdssFacilityNumber,
+      phoneNormalized: facilities.phoneNormalized,
+    })
+    .from(facilities)
+    .where(eq(facilities.cdssFacilityNumber, facilityId))
+    .limit(1);
+
+  if (!fac) {
+    return { status: "not_found" };
+  }
+
+  const since = new Date(Date.now() - 24 * 60 * 60 * 1000);
+
+  if (input.submitterIpHash) {
+    const [ipCountRow] = await db
+      .select({ total: sql<number>`COUNT(*)::int` })
+      .from(facilityClaimRequests)
+      .where(
+        and(
+          eq(facilityClaimRequests.submitterIpHash, input.submitterIpHash),
+          gte(facilityClaimRequests.createdAt, since),
+        ),
+      );
+    if ((ipCountRow?.total ?? 0) >= 5) {
+      return { status: "rate_limited" };
+    }
+  }
+
+  const normalizedEmail = input.email.trim().toLowerCase();
+  const [existing] = await db
+    .select({
+      id: facilityClaimRequests.id,
+      phoneMatchesCdss: facilityClaimRequests.phoneMatchesCdss,
+    })
+    .from(facilityClaimRequests)
+    .where(
+      and(
+        eq(facilityClaimRequests.cdssFacilityNumber, facilityId),
+        sql`LOWER(${facilityClaimRequests.email}) = ${normalizedEmail}`,
+        eq(facilityClaimRequests.verificationStatus, "pending_verification"),
+        gte(facilityClaimRequests.createdAt, since),
+      ),
+    )
+    .orderBy(desc(facilityClaimRequests.createdAt))
+    .limit(1);
+
+  if (existing) {
+    return {
+      status: "duplicate",
+      id: existing.id,
+      phoneMatchesCdss: existing.phoneMatchesCdss,
+    };
+  }
+
+  const submittedPhoneNorm = normalizePhone(input.phone);
+  const phoneMatchesCdss = Boolean(
+    submittedPhoneNorm && fac.phoneNormalized && submittedPhoneNorm === fac.phoneNormalized,
+  );
+
+  const [inserted] = await db
+    .insert(facilityClaimRequests)
+    .values({
+      cdssFacilityNumber: facilityId,
+      contactName: input.contactName.trim().slice(0, 120),
+      role: input.role,
+      email: normalizedEmail.slice(0, 160),
+      phone: input.phone.trim().slice(0, 32),
+      phoneMatchesCdss,
+      openBeds: input.openBeds,
+      monthlyRateRange: input.monthlyRateRange ? input.monthlyRateRange.trim().slice(0, 80) : null,
+      notes: input.notes ? input.notes.trim().slice(0, 1000) : null,
+      verificationStatus: "pending_verification",
+      submitterIpHash: input.submitterIpHash,
+      userAgent: input.userAgent ? input.userAgent.trim().slice(0, 256) : null,
+    })
+    .returning({ id: facilityClaimRequests.id });
+
+  return {
+    status: "created",
+    id: inserted!.id,
+    phoneMatchesCdss,
+  };
 }

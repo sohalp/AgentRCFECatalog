@@ -628,6 +628,68 @@ h3 {
   padding: 1.15rem;
 }
 
+.claim-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.85rem;
+}
+
+.claim-form textarea {
+  width: 100%;
+  font: inherit;
+  font-size: 0.9375rem;
+  color: var(--ink-primary);
+  background: var(--bg-surface);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  padding: 0.6rem 0.7rem;
+  resize: vertical;
+}
+
+.claim-form textarea:focus {
+  outline: 2px solid var(--brand-primary);
+  outline-offset: 1px;
+}
+
+.claim-checkbox {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.6rem;
+  margin-top: 1rem;
+  font-size: 0.875rem;
+  color: var(--ink-primary);
+  cursor: pointer;
+}
+
+.claim-checkbox input[type="checkbox"] {
+  margin-top: 0.2rem;
+  flex-shrink: 0;
+}
+
+.claim-hp {
+  position: absolute;
+  left: -10000px;
+  top: auto;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+}
+
+.claim-steps {
+  margin: 0.75rem 0 0;
+  padding-left: 1.25rem;
+  display: grid;
+  gap: 0.55rem;
+  font-size: 0.925rem;
+  color: var(--ink-secondary);
+}
+
+.alert-banner-ok {
+  background: var(--brand-tint);
+  border-color: var(--brand-border);
+  color: var(--brand-primary);
+}
+
 .pagination {
   display: flex;
   align-items: center;
@@ -1247,6 +1309,9 @@ h3 {
 
 @media (max-width: 560px) {
   .search-grid {
+    grid-template-columns: 1fr;
+  }
+  .claim-grid {
     grid-template-columns: 1fr;
   }
   .stats-strip-2 {

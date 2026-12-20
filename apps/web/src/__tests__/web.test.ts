@@ -1072,4 +1072,150 @@ describe("@rcfe/web SSR, Agent Mirrors, OpenAPI 3.1 & Anti-Slop Contracts", () =
     });
     expect(oversizedMcp.status).toBe(413);
   });
+
+  it("serves inbound facility owner claim CTA, noindex SSR claim form, honeypot, rate limits, and PII-free PostHog tracking", async () => {
+    const { isEdgeCacheableRequest } = await import("../edge-cache.js");
+    expect(
+      isEdgeCacheableRequest(new Request("https://californiaresidentialcarefacility.com/facility/312700311/claim")),
+    ).toBe(false);
+
+    const savedClaims: unknown[] = [];
+    const capturedEvents: Array<{ event: string; props: Record<string, unknown> }> = [];
+    let forceRateLimit = false;
+
+    const repo: WebRepository = {
+      ...createFakeWebRepo(),
+      async createFacilityClaimRequest(input) {
+        if (forceRateLimit) return { status: "rate_limited" };
+        savedClaims.push(input);
+        return { status: "created", id: 42, phoneMatchesCdss: true };
+      },
+    };
+
+    const app = createWebApp(repo, {
+      baseUrl: "https://californiaresidentialcarefacility.com",
+      analytics: {
+        enabled: true,
+        capture(event, properties) {
+          capturedEvents.push({ event, props: properties });
+        },
+      },
+    });
+
+    // 1. Licensed dossier renders live Founding Operator claim CTA with rel="nofollow"
+    const facRes = await app.request("https://californiaresidentialcarefacility.com/facility/312700311");
+    expect(facRes.status).toBe(200);
+    const facHtml = await facRes.text();
+    expect(facHtml).toContain('rel="nofollow" href="/facility/312700311/claim"');
+    expect(facHtml).toContain("Claim This Listing &amp; Post Open Beds");
+    expect(facHtml).toContain("$0 move-in commission");
+    expect(facHtml).not.toContain("Coming Soon");
+
+    // 2. Probation dossier renders factual-updates CTA
+    const probRes = await app.request("https://californiaresidentialcarefacility.com/facility/198603445");
+    expect(probRes.status).toBe(200);
+    const probHtml = await probRes.text();
+    expect(probHtml).toContain("Claim Profile for Factual Updates");
+
+    // 3. GET /facility/:id/claim returns noindex, no-store, single h1, and form
+    const getRes = await app.request("https://californiaresidentialcarefacility.com/facility/312700311/claim");
+    expect(getRes.status).toBe(200);
+    expect(getRes.headers.get("cache-control")).toBe("no-store");
+    expect(getRes.headers.get("x-robots-tag")).toBe("noindex, nofollow");
+    const getHtml = await getRes.text();
+    expect((getHtml.match(/<h1[\s>]/g) ?? []).length).toBe(1);
+    expect(getHtml).toContain('<meta name="robots" content="noindex, nofollow"');
+    expect(getHtml).toContain('action="/facility/312700311/claim"');
+
+    // 4. Honeypot filled -> silent 200 without saving or firing analytics
+    const botRes = await app.request("https://californiaresidentialcarefacility.com/facility/312700311/claim", {
+      method: "POST",
+      headers: { "Content-Type": "application/x-www-form-urlencoded" },
+      body: new URLSearchParams({
+        website_url: "https://spam.example.com",
+        contact_name: "Bot",
+        role: "owner",
+        email: "bot@spam.example",
+        phone: "9165550100",
+        attestation: "yes",
+      }).toString(),
+    });
+    expect(botRes.status).toBe(200);
+    expect(savedClaims.length).toBe(0);
+    expect(capturedEvents.filter((e) => e.event === "facility_claim_submitted").length).toBe(0);
+
+    // 5. Validation errors -> 400
+    const badRes = await app.request("https://californiaresidentialcarefacility.com/facility/312700311/claim", {
+      method: "POST",
+      headers: { "Content-Type": "application/x-www-form-urlencoded" },
+      body: new URLSearchParams({
+        contact_name: "Maria Santos",
+        role: "administrator",
+        email: "not-an-email",
+        phone: "123",
+      }).toString(),
+    });
+    expect(badRes.status).toBe(400);
+
+    // 6. Oversized payload (> 8 KiB) -> 413
+    const hugeRes = await app.request("https://californiaresidentialcarefacility.com/facility/312700311/claim", {
+      method: "POST",
+      headers: { "Content-Type": "application/x-www-form-urlencoded" },
+      body: `notes=${"x".repeat(9000)}`,
+    });
+    expect(hugeRes.status).toBe(413);
+
+    // 7. Valid submission -> 200 confirmation, hashed IP, PII-free PostHog event
+    const okRes = await app.request("https://californiaresidentialcarefacility.com/facility/312700311/claim", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/x-www-form-urlencoded",
+        "CF-Connecting-IP": "203.0.113.42",
+        "User-Agent": "Mozilla/5.0",
+      },
+      body: new URLSearchParams({
+        contact_name: "Maria Santos",
+        role: "administrator",
+        email: "maria@aboutlifecare.example",
+        phone: "(916) 555-0199",
+        open_beds: "2",
+        monthly_rate_range: "$5,000-$6,500/mo",
+        notes: "Hospice waiver & awake night staff",
+        attestation: "yes",
+      }).toString(),
+    });
+    expect(okRes.status).toBe(200);
+    const okHtml = await okRes.text();
+    expect(okHtml).toContain("Claim request received");
+    expect(okHtml).toContain("#42");
+    expect(savedClaims.length).toBe(1);
+    const saved = savedClaims[0] as Record<string, unknown>;
+    expect(saved["cdssFacilityNumber"]).toBe("312700311");
+    expect(saved["openBeds"]).toBe(2);
+    expect(typeof saved["submitterIpHash"]).toBe("string");
+    expect(saved["submitterIpHash"]).not.toContain("203.0.113.42");
+
+    const claimEvent = capturedEvents.find((e) => e.event === "facility_claim_submitted");
+    expect(claimEvent).toBeDefined();
+    expect(claimEvent?.props["cdss_facility_number"]).toBe("312700311");
+    expect(claimEvent?.props["phone_matches_cdss"]).toBe(true);
+    expect(claimEvent?.props["email"]).toBeUndefined();
+    expect(claimEvent?.props["phone"]).toBeUndefined();
+    expect(claimEvent?.props["contact_name"]).toBeUndefined();
+
+    // 8. Rate-limited -> 429
+    forceRateLimit = true;
+    const rlRes = await app.request("https://californiaresidentialcarefacility.com/facility/312700311/claim", {
+      method: "POST",
+      headers: { "Content-Type": "application/x-www-form-urlencoded" },
+      body: new URLSearchParams({
+        contact_name: "Maria Santos",
+        role: "administrator",
+        email: "maria2@aboutlifecare.example",
+        phone: "(916) 555-0199",
+        attestation: "yes",
+      }).toString(),
+    });
+    expect(rlRes.status).toBe(429);
+  });
 });

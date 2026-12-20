@@ -1,6 +1,7 @@
 import {
   compareFacilities,
   countAllFacilities,
+  createFacilityClaimRequest,
   getCanonicalFacilityByNumber,
   getCityCatalogSummaryBySlug,
   getCountyCatalogSummary,
@@ -13,6 +14,8 @@ import {
   type CityCatalogSummary,
   type CityDirectoryRow,
   type CountyCatalogSummary,
+  type CreateFacilityClaimInput,
+  type CreateFacilityClaimResult,
   type DetailedFacilityProfile,
   type FacilityComparisonResult,
   type FacilitySearchFilter,
@@ -51,6 +54,9 @@ export interface WebRepository {
     pageIndex: number,
     pageSize?: number,
   ): Promise<Array<{ cdssFacilityNumber: string; updatedAt: Date; licenseStatus?: string }>>;
+  createFacilityClaimRequest?(
+    input: CreateFacilityClaimInput,
+  ): Promise<CreateFacilityClaimResult>;
 }
 
 export function countyToSlug(county: string): string {
@@ -123,6 +129,7 @@ export function createPostgresWebRepository(
     countAllFacilities: () => cachedFacilityCount("all", () => countAllFacilities(db)),
     listFacilitySitemapPage: (pageIndex, pageSize = 2000) =>
       listFacilitySitemapPage(db, pageIndex, pageSize),
+    createFacilityClaimRequest: (input) => createFacilityClaimRequest(db, input),
     listTopCounties: (limit = 58) =>
       cachedTopCounties(String(limit), async () => {
         const rows = await db

@@ -21,7 +21,7 @@ export function prefersMarkdownAccept(acceptHeader: string | null): boolean {
 export function isEdgeCacheableRequest(request: Request): boolean {
   if (request.method !== "GET") return false;
   const url = new URL(request.url);
-  if (url.pathname === "/health" || url.pathname === "/mcp") {
+  if (url.pathname === "/health" || url.pathname === "/mcp" || url.pathname.endsWith("/claim")) {
     return false;
   }
   return true;

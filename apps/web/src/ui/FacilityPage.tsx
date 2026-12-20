@@ -252,14 +252,46 @@ export function FacilityPage(props: {
 
           <section class="claim-card" aria-labelledby="claim-heading">
             <h3 id="claim-heading">Are you the licensee or administrator?</h3>
-            <p style="font-size:0.9rem;color:var(--ink-secondary);margin-top:0.25rem;">
-              California CDSS records show licensing and compliance history, never live bed openings, room rates,
-              or specialty care capabilities (e.g. dementia care, hospice waiver, awake night staff).
-            </p>
-            <p style="font-size:0.875rem;color:var(--ink-primary);margin-bottom:0;">
-              <strong>Phase 3 Operator Portal (Coming Soon):</strong> Verified administrators will be able to
-              claim this profile for free and publish live open-bed counts directly to families and AI assistants.
-            </p>
+            {f.license_status === "Closed" ? (
+              <p style="font-size:0.875rem;color:var(--ink-secondary);margin:0.25rem 0 0;">
+                CDSS lists this facility as Closed. Historical safety records remain archived for public transparency
+                and cannot publish open-bed listings.
+              </p>
+            ) : f.license_status === "Probation" ? (
+              <>
+                <p style="font-size:0.875rem;color:var(--ink-secondary);margin-top:0.25rem;">
+                  Verified administrators can submit factual contact or care-capability notes. Official CDSS probation
+                  notices and inspection records always remain displayed.
+                </p>
+                <a
+                  class="btn-secondary"
+                  rel="nofollow"
+                  href={`/facility/${f.cdss_facility_number}/claim`}
+                  style="width:100%;text-align:center;"
+                >
+                  Claim Profile for Factual Updates
+                </a>
+              </>
+            ) : (
+              <>
+                <p style="font-size:0.875rem;color:var(--ink-secondary);margin-top:0.25rem;">
+                  California CDSS records show licensing and compliance history, never live bed openings, room rates,
+                  or specialty care capabilities (memory care, hospice waiver, awake night staff).
+                </p>
+                <p style="font-size:0.85rem;color:var(--ink-primary);margin-bottom:0.85rem;">
+                  <strong>Free Founding Operator Access &middot; $0 move-in commission:</strong> Share live open beds
+                  and direct contact details with families and AI assistants.
+                </p>
+                <a
+                  class="btn-primary"
+                  rel="nofollow"
+                  href={`/facility/${f.cdss_facility_number}/claim`}
+                  style="width:100%;text-align:center;"
+                >
+                  Claim This Listing &amp; Post Open Beds
+                </a>
+              </>
+            )}
           </section>
         </aside>
       </div>

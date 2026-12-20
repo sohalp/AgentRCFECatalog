@@ -8,6 +8,7 @@ export interface LayoutProps {
   description: string;
   canonicalUrl: string;
   markdownAlternateUrl?: string;
+  robotsMeta?: string;
   jsonLdBlocks?: ReadonlyArray<Record<string, unknown>>;
   webMcpContracts?: WebMcpToolContract[];
 }
@@ -34,11 +35,12 @@ export function Layout(props: PropsWithChildren<LayoutProps>) {
         <meta name="viewport" content="width=device-width, initial-scale=1" />
         <title>{props.title}</title>
         <meta name="description" content={props.description} />
+        {props.robotsMeta ? <meta name="robots" content={props.robotsMeta} /> : null}
         <link rel="canonical" href={props.canonicalUrl} />
         {props.markdownAlternateUrl ? (
           <link rel="alternate" type="text/markdown" href={props.markdownAlternateUrl} />
         ) : null}
-        <link rel="stylesheet" href="/assets/styles.css?v=3" />
+        <link rel="stylesheet" href="/assets/styles.css?v=4" />
         {jsonLdScripts}
         {webMcpScripts}
       </head>

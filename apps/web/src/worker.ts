@@ -12,6 +12,7 @@ export interface WorkerEnv {
   POSTHOG_HOST?: string;
   MCP_REGISTRY_AUTH_PUBLIC_KEY?: string;
   INDEXNOW_KEY?: string;
+  CLAIM_WEBHOOK_URL?: string;
 }
 
 function getDefaultEdgeCache(): EdgeCacheStore | null {
@@ -35,6 +36,7 @@ function getOrCreateWorkerApp(env: WorkerEnv): Hono {
     env.POSTHOG_HOST ?? "",
     env.MCP_REGISTRY_AUTH_PUBLIC_KEY ?? "",
     env.INDEXNOW_KEY ?? "",
+    env.CLAIM_WEBHOOK_URL ?? "",
   ].join("\0");
 
   if (cachedIsolateApp && cachedIsolateApp.envKey === envKey) {
@@ -49,6 +51,7 @@ function getOrCreateWorkerApp(env: WorkerEnv): Hono {
     posthogHost: env.POSTHOG_HOST,
     mcpRegistryAuth: env.MCP_REGISTRY_AUTH_PUBLIC_KEY,
     indexNowKey: env.INDEXNOW_KEY,
+    claimWebhookUrl: env.CLAIM_WEBHOOK_URL,
   });
 
   cachedIsolateApp = { envKey, app };
