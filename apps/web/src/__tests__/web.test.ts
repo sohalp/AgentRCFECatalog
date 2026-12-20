@@ -1080,6 +1080,7 @@ describe("@rcfe/web SSR, Agent Mirrors, OpenAPI 3.1 & Anti-Slop Contracts", () =
     ).toBe(false);
 
     const savedClaims: unknown[] = [];
+    const sentEmails: Array<{ subject: string; text: string; html: string; replyTo?: string }> = [];
     const capturedEvents: Array<{ event: string; props: Record<string, unknown> }> = [];
     let forceRateLimit = false;
 
@@ -1099,6 +1100,9 @@ describe("@rcfe/web SSR, Agent Mirrors, OpenAPI 3.1 & Anti-Slop Contracts", () =
         capture(event, properties) {
           capturedEvents.push({ event, props: properties });
         },
+      },
+      async sendClaimEmail(notification) {
+        sentEmails.push(notification);
       },
     });
 
@@ -1142,6 +1146,7 @@ describe("@rcfe/web SSR, Agent Mirrors, OpenAPI 3.1 & Anti-Slop Contracts", () =
     });
     expect(botRes.status).toBe(200);
     expect(savedClaims.length).toBe(0);
+    expect(sentEmails.length).toBe(0);
     expect(capturedEvents.filter((e) => e.event === "facility_claim_submitted").length).toBe(0);
 
     // 5. Validation errors -> 400
@@ -1202,6 +1207,12 @@ describe("@rcfe/web SSR, Agent Mirrors, OpenAPI 3.1 & Anti-Slop Contracts", () =
     expect(claimEvent?.props["email"]).toBeUndefined();
     expect(claimEvent?.props["phone"]).toBeUndefined();
     expect(claimEvent?.props["contact_name"]).toBeUndefined();
+
+    expect(sentEmails.length).toBe(1);
+    expect(sentEmails[0]?.subject).toContain("[RCFE Claim #42]");
+    expect(sentEmails[0]?.replyTo).toBe("maria@aboutlifecare.example");
+    expect(sentEmails[0]?.text).toContain("CDSS Phone Match: YES");
+    expect(sentEmails[0]?.html).toContain("Maria Santos");
 
     // 8. Rate-limited -> 429
     forceRateLimit = true;

@@ -5,6 +5,17 @@ import { createWebApp } from "./app.js";
 import { withEdgeCache, type EdgeCacheStore } from "./edge-cache.js";
 import { createPostgresWebRepository } from "./repository.js";
 
+interface SendEmailBinding {
+  send(message: {
+    to: string | { email: string; name: string };
+    from: string | { email: string; name: string };
+    subject: string;
+    text?: string;
+    html?: string;
+    replyTo?: string | { email: string; name: string };
+  }): Promise<unknown>;
+}
+
 export interface WorkerEnv {
   DATABASE_URL: string;
   PUBLIC_BASE_URL?: string;
@@ -13,6 +24,8 @@ export interface WorkerEnv {
   MCP_REGISTRY_AUTH_PUBLIC_KEY?: string;
   INDEXNOW_KEY?: string;
   CLAIM_WEBHOOK_URL?: string;
+  CLAIM_NOTIFY_EMAIL?: string;
+  EMAIL?: SendEmailBinding;
 }
 
 function getDefaultEdgeCache(): EdgeCacheStore | null {
@@ -37,6 +50,8 @@ function getOrCreateWorkerApp(env: WorkerEnv): Hono {
     env.MCP_REGISTRY_AUTH_PUBLIC_KEY ?? "",
     env.INDEXNOW_KEY ?? "",
     env.CLAIM_WEBHOOK_URL ?? "",
+    env.CLAIM_NOTIFY_EMAIL ?? "",
+    env.EMAIL ? "email:1" : "email:0",
   ].join("\0");
 
   if (cachedIsolateApp && cachedIsolateApp.envKey === envKey) {
@@ -45,6 +60,8 @@ function getOrCreateWorkerApp(env: WorkerEnv): Hono {
 
   const db = createNeonHttpDb(env.DATABASE_URL);
   const repo = createPostgresWebRepository(db);
+  const notifyEmail = env.CLAIM_NOTIFY_EMAIL?.trim();
+  const emailBinding = env.EMAIL;
   const app = createWebApp(repo, {
     baseUrl: env.PUBLIC_BASE_URL,
     posthogApiKey: env.POSTHOG_API_KEY,
@@ -52,6 +69,22 @@ function getOrCreateWorkerApp(env: WorkerEnv): Hono {
     mcpRegistryAuth: env.MCP_REGISTRY_AUTH_PUBLIC_KEY,
     indexNowKey: env.INDEXNOW_KEY,
     claimWebhookUrl: env.CLAIM_WEBHOOK_URL,
+    sendClaimEmail:
+      emailBinding && notifyEmail
+        ? async (notification) => {
+            await emailBinding.send({
+              to: notifyEmail,
+              from: {
+                email: "claims@californiaresidentialcarefacility.com",
+                name: "California RCFE Catalog",
+              },
+              replyTo: notification.replyTo,
+              subject: notification.subject,
+              text: notification.text,
+              html: notification.html,
+            });
+          }
+        : undefined,
   });
 
   cachedIsolateApp = { envKey, app };

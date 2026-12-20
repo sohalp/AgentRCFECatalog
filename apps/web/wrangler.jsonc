@@ -30,6 +30,11 @@
       "head_sampling_rate": 0.1
     }
   },
+  "send_email": [
+    {
+      "name": "EMAIL"
+    }
+  ],
   "vars": {
     "POSTHOG_HOST": "https://us.i.posthog.com",
     "PUBLIC_BASE_URL": "https://californiaresidentialcarefacility.com",
@@ -39,4 +44,5 @@
   // Set secrets via Wrangler CLI (never commit secrets):
   //   npx wrangler secret put DATABASE_URL
   //   npx wrangler secret put POSTHOG_API_KEY
+  //   npx wrangler secret put CLAIM_NOTIFY_EMAIL
 }

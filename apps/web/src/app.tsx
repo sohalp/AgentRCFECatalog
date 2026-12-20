@@ -61,6 +61,13 @@ function prefersMarkdown(acceptHeader: string | undefined): boolean {
 
 const SITEMAP_PAGE_SIZE = 2000;
 
+export interface ClaimEmailNotification {
+  subject: string;
+  text: string;
+  html: string;
+  replyTo?: string;
+}
+
 export interface CreateWebAppOptions {
   baseUrl?: string;
   analytics?: AnalyticsTracker;
@@ -69,6 +76,16 @@ export interface CreateWebAppOptions {
   mcpRegistryAuth?: string;
   indexNowKey?: string;
   claimWebhookUrl?: string;
+  sendClaimEmail?: (notification: ClaimEmailNotification) => Promise<void>;
+}
+
+function escapeEmailHtml(value: string): string {
+  return value
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
 }
 
 const ClaimSubmissionSchema = z.object({
@@ -912,6 +929,74 @@ export function createWebApp(repo: WebRepository, options: CreateWebAppOptions =
         meta,
         waitUntil,
       );
+
+      if (options.sendClaimEmail) {
+        const dossierUrl = `${baseUrl}/facility/${f.cdss_facility_number}`;
+        const subject = `[RCFE Claim #${result.id}] ${f.name} (${f.location.city ?? f.location.county ?? "CA"})`;
+        const openBedsLabel = parsed.data.open_beds !== null ? String(parsed.data.open_beds) : "Not provided";
+        const rateLabel = parsed.data.monthly_rate_range ?? "Not provided";
+        const notesLabel = parsed.data.notes ?? "None";
+        const phoneMatchLabel = result.phoneMatchesCdss
+          ? "YES (matches official CDSS phone)"
+          : "NO (verify by calling official CDSS phone below)";
+
+        const textLines = [
+          `New Facility Owner Claim #${result.id}`,
+          ``,
+          `Facility: ${f.name}`,
+          `CDSS License #: ${f.cdss_facility_number}`,
+          `Status: ${f.license_status} | Licensed Beds: ${f.capacity ?? "Unspecified"}`,
+          `Location: ${[f.location.address, f.location.city, f.location.county ? `${f.location.county} County` : null].filter(Boolean).join(", ")}`,
+          `Dossier: ${dossierUrl}`,
+          ``,
+          `Submitted By:`,
+          `  Name: ${parsed.data.contact_name}`,
+          `  Role: ${parsed.data.role}`,
+          `  Email: ${parsed.data.email}`,
+          `  Phone: ${parsed.data.phone}`,
+          `  CDSS Phone Match: ${phoneMatchLabel}`,
+          `  Open Beds Reported: ${openBedsLabel}`,
+          `  Monthly Rate Range: ${rateLabel}`,
+          `  Notes: ${notesLabel}`,
+          ``,
+          `Official CDSS Record (for 2-minute callback verification):`,
+          `  CDSS Phone: ${f.phone ?? "Not listed"}`,
+          `  CDSS Administrator: ${f.administrator ?? "Not listed"}`,
+          `  CDSS Licensee: ${f.licensee ?? "Not listed"}`,
+        ].join("\n");
+
+        const html = [
+          `<div style="font-family:-apple-system,BlinkMacSystemFont,Segoe UI,Roboto,sans-serif;max-width:600px;color:#1C1917;line-height:1.5;">`,
+          `<h2 style="margin:0 0 8px;color:#0F5132;">New Facility Claim #${result.id}</h2>`,
+          `<p style="margin:0 0 14px;"><strong>${escapeEmailHtml(f.name)}</strong> (CDSS #${escapeEmailHtml(f.cdss_facility_number)}) &middot; ${escapeEmailHtml(f.license_status)}</p>`,
+          `<table style="border-collapse:collapse;width:100%;font-size:14px;margin-bottom:14px;">`,
+          `<tr><td style="padding:6px 8px;border:1px solid #E5E2DC;background:#F3F1EC;"><strong>Contact Name</strong></td><td style="padding:6px 8px;border:1px solid #E5E2DC;">${escapeEmailHtml(parsed.data.contact_name)} (${escapeEmailHtml(parsed.data.role)})</td></tr>`,
+          `<tr><td style="padding:6px 8px;border:1px solid #E5E2DC;background:#F3F1EC;"><strong>Email</strong></td><td style="padding:6px 8px;border:1px solid #E5E2DC;">${escapeEmailHtml(parsed.data.email)}</td></tr>`,
+          `<tr><td style="padding:6px 8px;border:1px solid #E5E2DC;background:#F3F1EC;"><strong>Submitted Phone</strong></td><td style="padding:6px 8px;border:1px solid #E5E2DC;">${escapeEmailHtml(parsed.data.phone)}</td></tr>`,
+          `<tr><td style="padding:6px 8px;border:1px solid #E5E2DC;background:#F3F1EC;"><strong>CDSS Phone Match</strong></td><td style="padding:6px 8px;border:1px solid #E5E2DC;"><strong>${escapeEmailHtml(phoneMatchLabel)}</strong></td></tr>`,
+          `<tr><td style="padding:6px 8px;border:1px solid #E5E2DC;background:#F3F1EC;"><strong>Official CDSS Phone</strong></td><td style="padding:6px 8px;border:1px solid #E5E2DC;">${escapeEmailHtml(f.phone ?? "Not listed")}</td></tr>`,
+          `<tr><td style="padding:6px 8px;border:1px solid #E5E2DC;background:#F3F1EC;"><strong>CDSS Admin / Licensee</strong></td><td style="padding:6px 8px;border:1px solid #E5E2DC;">${escapeEmailHtml(f.administrator ?? "Not listed")} / ${escapeEmailHtml(f.licensee ?? "Not listed")}</td></tr>`,
+          `<tr><td style="padding:6px 8px;border:1px solid #E5E2DC;background:#F3F1EC;"><strong>Open Beds / Rate</strong></td><td style="padding:6px 8px;border:1px solid #E5E2DC;">${escapeEmailHtml(openBedsLabel)} &middot; ${escapeEmailHtml(rateLabel)}</td></tr>`,
+          `<tr><td style="padding:6px 8px;border:1px solid #E5E2DC;background:#F3F1EC;"><strong>Notes</strong></td><td style="padding:6px 8px;border:1px solid #E5E2DC;">${escapeEmailHtml(notesLabel)}</td></tr>`,
+          `</table>`,
+          `<p style="margin:0;"><a href="${escapeEmailHtml(dossierUrl)}" style="color:#0F5132;font-weight:600;">View Live Facility Dossier &rarr;</a></p>`,
+          `</div>`,
+        ].join("");
+
+        const emailPromise = options
+          .sendClaimEmail({
+            subject,
+            text: textLines,
+            html,
+            replyTo: parsed.data.email,
+          })
+          .catch(() => undefined);
+        if (waitUntil) {
+          waitUntil(emailPromise);
+        } else {
+          void emailPromise;
+        }
+      }
 
       if (options.claimWebhookUrl?.trim()) {
         const webhookUrl = options.claimWebhookUrl.trim();
