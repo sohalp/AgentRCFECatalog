@@ -126,6 +126,12 @@ Disallow: /
 User-agent: PetalBot
 Disallow: /
 
+User-agent: SERankingBacklinksBot
+Disallow: /
+
+User-agent: Reflectionbot
+Disallow: /
+
 Sitemap: ${baseUrl}/sitemap.xml
 `;
 }

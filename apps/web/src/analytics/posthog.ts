@@ -45,6 +45,8 @@ const SEO_SCRAPER_PATTERNS = [
   "petalbot",
   "panscient",
   "l9scan",
+  "serankingbacklinksbot",
+  "reflectionbot",
 ];
 
 const AI_CRAWLER_PATTERNS = [
