@@ -13,12 +13,7 @@ export function formatFacilityTypeShort(code: string): string {
 
 export function StatusBadge(props: { status: CanonicalFacility["license_status"] }) {
   if (props.status === "Licensed") {
-    return (
-      <span class="badge badge-licensed">
-        <CaIcon name="check-fill" size="xs" />
-        <span>{props.status}</span>
-      </span>
-    );
+    return <span class="badge badge-licensed">{props.status}</span>;
   }
   if (props.status === "Probation" || props.status === "Closed") {
     return (
@@ -28,12 +23,7 @@ export function StatusBadge(props: { status: CanonicalFacility["license_status"]
       </span>
     );
   }
-  return (
-    <span class="badge badge-warn">
-      <CaIcon name="info-line" size="xs" />
-      <span>{props.status}</span>
-    </span>
-  );
+  return <span class="badge badge-warn">{props.status}</span>;
 }
 
 function buildFacilitySummaryLine(f: CanonicalFacility): { text: string; isAlert: boolean } {
@@ -121,19 +111,11 @@ export function FacilityCard(props: { facility: CanonicalFacility; distanceMiles
           </div>
           <div class="badges">
             {props.distanceMiles !== null ? (
-              <span class="distance-pill tabular">
-                <CaIcon name="location" size="xs" />
-                <span>{props.distanceMiles.toFixed(1)} mi</span>
-              </span>
+              <span class="distance-pill tabular">{props.distanceMiles.toFixed(1)} mi</span>
             ) : null}
             <StatusBadge status={f.license_status} />
             <span class="badge badge-neutral">{formatFacilityTypeShort(f.facility_type)}</span>
-            {f.accepts_alw_medi_cal ? (
-              <span class="badge badge-alw">
-                <CaIcon name="hand-heart" size="xs" />
-                <span>Medi-Cal ALW</span>
-              </span>
-            ) : null}
+            {f.accepts_alw_medi_cal ? <span class="badge badge-alw">Medi-Cal ALW</span> : null}
           </div>
         </div>
       </div>
@@ -165,10 +147,10 @@ export function FacilityCard(props: { facility: CanonicalFacility; distanceMiles
         </div>
 
         <div class="card-footer-links">
-          <a href={`/facility/${f.cdss_facility_number}`}>View full compliance dossier</a>
+          <a href={`/facility/${f.cdss_facility_number}`}>Full compliance dossier</a>
           <a href={`/facility/${f.cdss_facility_number}.md`}>Markdown (.md)</a>
           <a class="card-footer-cdss" href={f.provenance.source_url} rel="noopener noreferrer" target="_blank">
-            <span>Official CDSS record</span>
+            <span>CDSS record</span>
             <CaIcon name="external-link" size="xs" />
           </a>
           <button
@@ -206,52 +188,29 @@ export function HomePage(props: {
     <>
       <section class="hero-band" aria-label="California RCFE directory overview and search">
         <div class="container">
-          <div class="hero-top">
-            <div>
-              <h1>California Senior Care Licensing &amp; Compliance Directory</h1>
-              <p class="lead">
-                Search all {t.totalFacilities.toLocaleString("en-US")} California Residential Care Facilities for the
-                Elderly (RCFEs) using live CDSS inspection records, deterministic Title 22 citation notes, PostGIS
-                distance filtering, and DHCS Medi-Cal Assisted Living Waiver rosters — free and open with zero
-                registration gates.
-              </p>
-            </div>
-
-            <div class="stats-strip hero-stats-strip tabular" aria-label="Statewide catalog summary">
-              <div class="stat-box">
-                <span class="stat-label">
-                  <CaIcon name="file-certificate" size="xs" />
-                  <span>Cataloged RCFEs</span>
-                </span>
-                <span class="stat-value">{t.totalFacilities.toLocaleString("en-US")}</span>
-                <span class="stat-note">{t.licensed.toLocaleString("en-US")} actively licensed</span>
-              </div>
-              <div class="stat-box">
-                <span class="stat-label">
-                  <CaIcon name="house" size="xs" />
-                  <span>1–6 Bed Homes</span>
-                </span>
-                <span class="stat-value">{t.smallBoardAndCareLicensed.toLocaleString("en-US")}</span>
-                <span class="stat-note">{t.assistedLivingLicensed.toLocaleString("en-US")} assisted living (7+)</span>
-              </div>
-              <div class="stat-box">
-                <span class="stat-label">
-                  <CaIcon name="hand-heart" size="xs" />
-                  <span>Medi-Cal ALW</span>
-                </span>
-                <span class="stat-value">{t.alwLicensed.toLocaleString("en-US")}</span>
-                <span class="stat-note">Verified DHCS roster</span>
-              </div>
-              <div class="stat-box">
-                <span class="stat-label">
-                  <CaIcon name="shield-check" size="xs" />
-                  <span>Geocoded</span>
-                </span>
-                <span class="stat-value">{t.geocoded.toLocaleString("en-US")}</span>
-                <span class="stat-note">
-                  {props.summary.lastSuccessfulSyncAt ? props.summary.lastSuccessfulSyncAt.slice(0, 10) : "Daily sync"}
-                </span>
-              </div>
+          <div class="hero-header">
+            <h1>California Senior Care Licensing &amp; Compliance Directory</h1>
+            <p class="lead">
+              Search {t.totalFacilities.toLocaleString("en-US")} California Residential Care Facilities for the Elderly
+              (RCFEs) using daily CDSS inspection records, deterministic Title 22 citations, and DHCS Medi-Cal Assisted
+              Living Waiver rosters — free, open, and without registration.
+            </p>
+            <div class="hero-summary-strip tabular" aria-label="Statewide catalog summary">
+              <span class="hero-summary-item">
+                <strong>{t.licensed.toLocaleString("en-US")}</strong> actively licensed
+              </span>
+              <span class="hero-summary-item">
+                <strong>{t.smallBoardAndCareLicensed.toLocaleString("en-US")}</strong> small homes (1–6 beds)
+              </span>
+              <span class="hero-summary-item">
+                <strong>{t.assistedLivingLicensed.toLocaleString("en-US")}</strong> assisted living (7+)
+              </span>
+              <span class="hero-summary-item">
+                <strong>{t.alwLicensed.toLocaleString("en-US")}</strong> Medi-Cal ALW
+              </span>
+              <span class="hero-summary-item">
+                <strong>{t.geocoded.toLocaleString("en-US")}</strong> geocoded
+              </span>
             </div>
           </div>
 
@@ -386,8 +345,7 @@ export function HomePage(props: {
                     Reset
                   </a>
                   <button class="btn-primary" type="submit">
-                    <CaIcon name="search" size="xs" />
-                    <span>Search Facilities</span>
+                    Search Facilities
                   </button>
                 </div>
               </div>
@@ -397,22 +355,28 @@ export function HomePage(props: {
               <div class="presets">
                 <span>Quick searches:</span>
                 <a class="preset-link" rel="nofollow" href="/?city=Rocklin&radius_miles=10&max_capacity=6&zero_type_a=true">
-                  Rocklin 10 mi · ≤6 beds · 0 Type A
+                  Rocklin 10 mi (≤6 beds, 0 Type A)
                 </a>
+                <span class="preset-sep" aria-hidden="true">
+                  &middot;
+                </span>
                 <a class="preset-link" rel="nofollow" href="/?county=Sacramento&alw_only=true">
-                  Sacramento · Medi-Cal ALW
+                  Sacramento Medi-Cal ALW
                 </a>
+                <span class="preset-sep" aria-hidden="true">
+                  &middot;
+                </span>
                 <a class="preset-link" rel="nofollow" href="/?county=Placer&sort_by=cleanest_compliance">
-                  Placer County · Cleanest Compliance
+                  Placer Cleanest Compliance
                 </a>
+                <span class="preset-sep" aria-hidden="true">
+                  &middot;
+                </span>
                 <a class="preset-link" rel="nofollow" href="/?license_status=Probation">
                   Statewide Probation Watchlist
                 </a>
               </div>
-              <span class="source-provenance-note">
-                <CaIcon name="institute" size="xs" />
-                <span>Direct links to official CDSS records on ccld.dss.ca.gov</span>
-              </span>
+              <span class="source-provenance-note">Direct links to official records on ccld.dss.ca.gov</span>
             </div>
           </section>
         </div>

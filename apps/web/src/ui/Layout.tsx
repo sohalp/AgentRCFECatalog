@@ -1,7 +1,6 @@
 import { raw } from "hono/html";
 import type { PropsWithChildren } from "hono/jsx";
 import { buildWebMcpBootstrapScript, type WebMcpToolContract } from "../agent/webmcp.js";
-import { CaIcon } from "./CaIcons.js";
 import { buildCompareTrayScript } from "./InteractiveTools.js";
 
 export interface LayoutProps {
@@ -74,9 +73,9 @@ export function Layout(props: PropsWithChildren<LayoutProps>) {
         <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin="" />
         <link
           rel="stylesheet"
-          href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;600&family=Public+Sans:wght@400;500;600;700;800&display=swap"
+          href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;600&family=Public+Sans:wght@400;500;600;700&display=swap"
         />
-        <link rel="stylesheet" href="/assets/styles.css?v=5" />
+        <link rel="stylesheet" href="/assets/styles.css?v=6" />
         {jsonLdScripts}
         {webMcpScripts}
       </head>
@@ -85,20 +84,23 @@ export function Layout(props: PropsWithChildren<LayoutProps>) {
           Skip to main content
         </a>
 
-        <div class="utility-header" role="region" aria-label="Public data provenance">
+        <div class="utility-header" role="region" aria-label="Independent public-data disclosure">
           <div class="container utility-inner">
             <div class="utility-brand">
-              <CaIcon name="cal-bear" size="md" class="utility-bear" />
+              <strong>Independent California public-data directory</strong>
+              <span class="utility-sep" aria-hidden="true">
+                &middot;
+              </span>
               <span>
-                <strong>California Public Care Data</strong> &middot; Synced daily from CDSS &amp; DHCS (ca.gov)
-                <span class="utility-disclaimer"> &mdash; independent directory, not an official state site</span>
+                Synced daily from CDSS &amp; DHCS
+                <span class="utility-disclaimer"> (not an official State of California website)</span>
               </span>
             </div>
             <div class="utility-meta">
               {props.lastSyncedDate ? (
                 <span class="utility-sync mono">CDSS sync {props.lastSyncedDate}</span>
               ) : null}
-              <span>Zero Registration &middot; Free Access</span>
+              <a href="/support">Data Verification</a>
             </div>
           </div>
         </div>
@@ -106,35 +108,54 @@ export function Layout(props: PropsWithChildren<LayoutProps>) {
         <header class="site-header">
           <div class="container header-inner">
             <a class="brand" href="/">
-              <span class="brand-emblem" aria-hidden="true">
-                <CaIcon name="ca-state" size="lg" class="brand-state-svg" />
-              </span>
+              <span class="brand-rule" aria-hidden="true"></span>
               <span class="brand-text">
                 <span class="brand-title">California RCFE Catalog</span>
-                <span class="brand-sub">Verified CDSS Licensing, Title 22 Compliance &amp; Medi-Cal ALW Records</span>
+                <span class="brand-sub">CDSS Licensing, Title 22 Compliance &amp; Medi-Cal ALW Records</span>
               </span>
             </a>
             <nav class="site-nav" aria-label="Primary navigation">
-              <a href="/" class={activeNav === "search" ? "is-active" : undefined} aria-current={activeNav === "search" ? "page" : undefined}>
-                <CaIcon name="search" size="xs" />
-                <span>Search</span>
+              <a
+                href="/"
+                class={activeNav === "search" ? "is-active" : undefined}
+                aria-current={activeNav === "search" ? "page" : undefined}
+              >
+                Search
               </a>
-              <a href="/compare" class={activeNav === "compare" ? "is-active" : undefined} aria-current={activeNav === "compare" ? "page" : undefined}>
-                <CaIcon name="table" size="xs" />
-                <span>Compare</span>
+              <a
+                href="/compare"
+                class={activeNav === "compare" ? "is-active" : undefined}
+                aria-current={activeNav === "compare" ? "page" : undefined}
+              >
+                Compare
               </a>
-              <a href="/insights" class={activeNav === "insights" ? "is-active" : undefined} aria-current={activeNav === "insights" ? "page" : undefined}>
-                <CaIcon name="map" size="xs" />
-                <span>Data Atlas</span>
+              <a
+                href="/insights"
+                class={activeNav === "insights" ? "is-active" : undefined}
+                aria-current={activeNav === "insights" ? "page" : undefined}
+              >
+                Data Atlas
               </a>
-              <a href="/cities" class={activeNav === "cities" ? "is-active" : undefined} aria-current={activeNav === "cities" ? "page" : undefined}>
-                <span>Cities</span>
+              <a
+                href="/cities"
+                class={activeNav === "cities" ? "is-active" : undefined}
+                aria-current={activeNav === "cities" ? "page" : undefined}
+              >
+                Cities
               </a>
-              <a href="/counties" class={activeNav === "counties" ? "is-active" : undefined} aria-current={activeNav === "counties" ? "page" : undefined}>
-                <span>Counties</span>
+              <a
+                href="/counties"
+                class={activeNav === "counties" ? "is-active" : undefined}
+                aria-current={activeNav === "counties" ? "page" : undefined}
+              >
+                Counties
               </a>
-              <a href="/guides" class={activeNav === "guides" ? "is-active" : undefined} aria-current={activeNav === "guides" ? "page" : undefined}>
-                <span>Guides</span>
+              <a
+                href="/guides"
+                class={activeNav === "guides" ? "is-active" : undefined}
+                aria-current={activeNav === "guides" ? "page" : undefined}
+              >
+                Guides
               </a>
             </nav>
           </div>
@@ -147,19 +168,15 @@ export function Layout(props: PropsWithChildren<LayoutProps>) {
         <footer class="site-footer">
           <div class="container footer-inner">
             <div class="footer-provenance">
-              <div class="footer-provenance-head">
-                <CaIcon name="institute" size="sm" class="footer-ico" />
-                <strong>Official California State Data Provenance</strong>
-              </div>
+              <strong class="footer-title">California RCFE Catalog</strong>
               <p>
-                Synced daily from California Department of Social Services (CDSS CCLD) and Department of Health Care
-                Services (DHCS Medi-Cal ALW). Every facility links directly to its official state inspection record.
-                California RCFE Catalog is an independent public-utility directory, not affiliated with the State of
-                California.
+                Independent open-data directory synced daily from the California Department of Social Services (CDSS
+                CCLD) and Department of Health Care Services (DHCS Medi-Cal ALW). Every facility links directly to its
+                official state inspection record. Not affiliated with or endorsed by the State of California.
               </p>
             </div>
             <div class="footer-links-col">
-              <div class="footer-links-row">
+              <nav class="footer-links-row" aria-label="Footer navigation">
                 <a href="/">Search Directory</a>
                 <a href="/compare">Compare</a>
                 <a href="/insights">Data Atlas</a>
@@ -169,7 +186,7 @@ export function Layout(props: PropsWithChildren<LayoutProps>) {
                 <a href="/support">Support</a>
                 <a href="/privacy">Privacy</a>
                 <a href="/terms">Terms</a>
-              </div>
+              </nav>
               <div class="footer-links-row footer-links-agent">
                 <a href="/llms.txt">llms.txt</a>
                 <a href="/.well-known/mcp/server-card.json">MCP Card</a>
@@ -179,10 +196,15 @@ export function Layout(props: PropsWithChildren<LayoutProps>) {
                 </a>
                 <a href="/openapi.json">OpenAPI 3.1</a>
               </div>
-              <p class="footer-credit">
-                Design language modeled on the California State Web Template (Oceanside) with MIT-licensed{" "}
-                <span class="mono">@cagov/ds-icons</span>.
-              </p>
+            </div>
+          </div>
+          <div class="footer-bottom">
+            <div class="container footer-bottom-inner">
+              <span>Free public access &middot; Zero registration &middot; Zero lead brokerage</span>
+              <span>
+                Color and typography tokens modeled on the CA.gov State Web Template v6 (Oceanside); official CA.gov
+                marks intentionally omitted.
+              </span>
             </div>
           </div>
         </footer>

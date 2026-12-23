@@ -274,10 +274,7 @@ export function SupportPage(props: { baseUrl: string }) {
 
         <aside aria-label="Direct contact and policies">
           <section class="claim-card">
-            <h2 style="display:flex;align-items:center;gap:0.45rem;">
-              <CaIcon name="institute" size="sm" />
-              <span>Direct Contact</span>
-            </h2>
+            <h2>Direct Contact</h2>
             <p style="font-size:0.875rem;color:var(--ink-secondary);margin-top:0.25rem;">
               For data corrections, operator verification, or directory partner inquiries:
             </p>

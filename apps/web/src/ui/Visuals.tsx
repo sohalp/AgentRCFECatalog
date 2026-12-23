@@ -547,7 +547,7 @@ export function SmallHomeParadoxChart(props: {
                   {s.pct}%)
                 </title>
               </rect>
-              {s.width >= 56 ? (
+              {s.width >= 38 ? (
                 <text
                   x={s.x + s.width / 2}
                   y="54"
@@ -578,7 +578,7 @@ export function SmallHomeParadoxChart(props: {
                   {s.tier.label} ({s.tier.rangeLabel}): {s.tier.beds.toLocaleString("en-US")} beds ({s.pct}%)
                 </title>
               </rect>
-              {s.width >= 56 ? (
+              {s.width >= 38 ? (
                 <text
                   x={s.x + s.width / 2}
                   y="138"
@@ -650,7 +650,7 @@ export function SmallHomeParadoxChart(props: {
                 </div>
               </div>
               <a class="viz-tier-link" href={TIER_LINKS[t.key]}>
-                Filter {t.rangeLabel} homes &rarr;
+                Filter {t.rangeLabel.replace("beds", "bed")} homes &rarr;
               </a>
             </div>
           ))}
@@ -732,7 +732,7 @@ export function TypeADistributionChart(props: {
               width={s.width}
               height="38"
               fill={s.color}
-              stroke="#FAF9F6"
+              stroke="#FFFFFF"
               stroke-width="1.5"
             >
               <title>

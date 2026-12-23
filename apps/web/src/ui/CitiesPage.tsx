@@ -144,14 +144,23 @@ export function CityDetailPage(props: {
         <div class="presets" style="margin-top:0;">
           <span>Filter {displayCity} area:</span>
           <a class="preset-link" rel="nofollow" href={`/?city=${encodedCity}&radius_miles=10&max_capacity=6&zero_type_a=true`}>
-            Within 10 mi &middot; ≤6 beds &middot; 0 Type A
+            Within 10 mi (≤6 beds, 0 Type A)
           </a>
+          <span class="preset-sep" aria-hidden="true">
+            &middot;
+          </span>
           <a class="preset-link" rel="nofollow" href={`/?city=${encodedCity}&radius_miles=10`}>
             All licensed within 10 mi
           </a>
+          <span class="preset-sep" aria-hidden="true">
+            &middot;
+          </span>
           <a class="preset-link" rel="nofollow" href={`/?city=${encodedCity}&alw_only=true`}>
             Medi-Cal ALW in {displayCity}
           </a>
+          <span class="preset-sep" aria-hidden="true">
+            &middot;
+          </span>
           <a class="preset-link" rel="nofollow" href={`/?city=${encodedCity}&license_status=ALL`}>
             Include Closed &amp; Probation
           </a>

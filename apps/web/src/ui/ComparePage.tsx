@@ -216,6 +216,9 @@ export function ComparePage(props: {
           <a class="preset-link" rel="nofollow" href="/compare?ids=312700311,312701001,312700574">
             Placer County: 6-Bed Homes vs. 100-Bed Campus
           </a>
+          <span class="preset-sep" aria-hidden="true">
+            &middot;
+          </span>
           <a class="preset-link" rel="nofollow" href="/compare?ids=312700311,317005428">
             Rocklin: Clean-Record Small Home vs. Assisted Living
           </a>

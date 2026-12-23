@@ -47,7 +47,12 @@ export function FacilityPage(props: {
             <p class="facility-address">
               {fullAddr || "Street address not listed by CDSS"}
               {f.location.county ? ` · ${f.location.county} County` : ""}
-              {f.phone ? ` · ${f.phone}` : ""}
+              {f.phone ? (
+                <>
+                  {" · "}
+                  <span class="nowrap">{f.phone}</span>
+                </>
+              ) : null}
             </p>
             <div class="badges" style="margin-top:0.75rem;">
               <StatusBadge status={f.license_status} />
@@ -56,10 +61,7 @@ export function FacilityPage(props: {
                 <span class="badge badge-neutral tabular">{f.capacity} Licensed Beds</span>
               ) : null}
               {f.accepts_alw_medi_cal ? (
-                <span class="badge badge-alw">
-                  <CaIcon name="hand-heart" size="xs" />
-                  <span>Medi-Cal ALW Participating</span>
-                </span>
+                <span class="badge badge-alw">Medi-Cal ALW Participating</span>
               ) : null}
             </div>
           </div>
