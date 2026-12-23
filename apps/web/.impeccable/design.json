@@ -1,0 +1,238 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-12-23T12:14:00Z",
+  "title": "Design System: California RCFE Catalog",
+  "extensions": {
+    "colorMeta": {
+      "ocean-blue": {
+        "role": "primary",
+        "displayName": "Ocean Blue",
+        "canonical": "#046B99",
+        "tonalRamp": [
+          "#012536",
+          "#023E58",
+          "#035275",
+          "#046B99",
+          "#2A84AD",
+          "#62A4C3",
+          "#A4CDE0",
+          "#EEF8FB"
+        ]
+      },
+      "poppy-gold": {
+        "role": "secondary",
+        "displayName": "Poppy Gold",
+        "canonical": "#FDB81E",
+        "tonalRamp": [
+          "#4A3100",
+          "#7A5200",
+          "#AC7500",
+          "#D9980B",
+          "#FDB81E",
+          "#FECE5E",
+          "#FEE4A2",
+          "#FFF7DF"
+        ]
+      },
+      "civic-slate": {
+        "role": "neutral",
+        "displayName": "Civic Slate",
+        "canonical": "#323A45",
+        "tonalRamp": [
+          "#14181D",
+          "#242A32",
+          "#323A45",
+          "#4A5564",
+          "#6B7785",
+          "#9BA5B0",
+          "#D4D9DE",
+          "#FAFAFA"
+        ]
+      },
+      "status-ok-ink": {
+        "role": "semantic-success",
+        "displayName": "Compliance Green",
+        "canonical": "#116638",
+        "tonalRamp": [
+          "#072916",
+          "#0B4224",
+          "#116638",
+          "#24824E",
+          "#4BA170",
+          "#82C29D",
+          "#B8DFC8",
+          "#E6F4EA"
+        ]
+      },
+      "status-danger-ink": {
+        "role": "semantic-danger",
+        "displayName": "Safety Alert Crimson",
+        "canonical": "#9E1B1B",
+        "tonalRamp": [
+          "#3D0909",
+          "#691111",
+          "#9E1B1B",
+          "#C03232",
+          "#D95F5F",
+          "#E89292",
+          "#F5C2C2",
+          "#FDECEC"
+        ]
+      }
+    },
+    "typographyMeta": {
+      "headline": {
+        "displayName": "Page Headline",
+        "purpose": "Primary directory, dossier, atlas, and guide H1 headings."
+      },
+      "section-title": {
+        "displayName": "Section Title",
+        "purpose": "Chart headings, dossier tables, and result count headers."
+      },
+      "card-title": {
+        "displayName": "Facility Card Title",
+        "purpose": "Scannable Ocean Blue links on directory facility cards."
+      },
+      "body": {
+        "displayName": "Body Copy",
+        "purpose": "Plain-English citation summaries, leads, and regulatory guides."
+      },
+      "label": {
+        "displayName": "Control & Column Label",
+        "purpose": "Form labels, KPI labels, and table column headers."
+      },
+      "data-mono": {
+        "displayName": "Regulatory Identifier Mono",
+        "purpose": "CDSS license numbers, coordinates, sync dates, and Title 22 codes."
+      }
+    },
+    "shadows": [
+      {
+        "name": "card-rest",
+        "value": "0 1px 3px rgba(31, 34, 41, 0.06)",
+        "purpose": "Subtle lift on white panels and cards over #FAFAFA."
+      },
+      {
+        "name": "search-lift",
+        "value": "0 2px 8px rgba(4, 107, 153, 0.07)",
+        "purpose": "Primary search card and facility card hover separation."
+      },
+      {
+        "name": "compare-tray",
+        "value": "0 -4px 16px rgba(31, 34, 41, 0.16)",
+        "purpose": "Sticky bottom comparison tray elevation."
+      },
+      {
+        "name": "focus-halo",
+        "value": "0 0 0 4px rgba(253, 184, 30, 0.45)",
+        "purpose": "High-contrast Poppy Gold keyboard focus ring accompaniment."
+      }
+    ],
+    "motion": [
+      {
+        "name": "control-transition",
+        "value": "0.15s ease",
+        "purpose": "Crisp interactive color and border feedback on tabs, buttons, and cards."
+      }
+    ],
+    "breakpoints": [
+      {
+        "name": "tablet-wide",
+        "value": "1024px"
+      },
+      {
+        "name": "tablet",
+        "value": "900px"
+      },
+      {
+        "name": "card-wrap",
+        "value": "720px"
+      },
+      {
+        "name": "mobile",
+        "value": "600px"
+      }
+    ]
+  },
+  "components": [
+    {
+      "name": "Primary Button",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "Primary CA.gov Oceanside action button for directory search and official CDSS record links.",
+      "html": "<button class=\"ds-btn-primary\" type=\"button\">Search Facilities</button>",
+      "css": ".ds-btn-primary { background: #046B99; color: #FFFFFF; border: 1.5px solid #046B99; border-radius: 4px; padding: 0.55rem 1.15rem; min-height: 42px; font-family: \"Public Sans\", system-ui, sans-serif; font-size: 0.9rem; font-weight: 700; cursor: pointer; transition: background-color 0.15s ease; } .ds-btn-primary:hover { background: #035275; border-color: #035275; } .ds-btn-primary:active { background: #023E58; } .ds-btn-primary:focus-visible { outline: 2.5px solid #046B99; outline-offset: 2px; box-shadow: 0 0 0 4px rgba(253, 184, 30, 0.45); }"
+    },
+    {
+      "name": "Secondary Button",
+      "kind": "button",
+      "refersTo": "button-secondary",
+      "description": "Secondary civic action button for reset, pagination, Markdown, and JSON mirrors.",
+      "html": "<button class=\"ds-btn-secondary\" type=\"button\">Reset Filters</button>",
+      "css": ".ds-btn-secondary { background: #FFFFFF; color: #323A45; border: 1.5px solid #9EB5C0; border-radius: 4px; padding: 0.5rem 0.95rem; min-height: 42px; font-family: \"Public Sans\", system-ui, sans-serif; font-size: 0.875rem; font-weight: 600; cursor: pointer; transition: background-color 0.15s ease, border-color 0.15s ease; } .ds-btn-secondary:hover { background: #EEF8FB; border-color: #046B99; color: #035275; } .ds-btn-secondary:focus-visible { outline: 2.5px solid #046B99; outline-offset: 2px; box-shadow: 0 0 0 4px rgba(253, 184, 30, 0.45); }"
+    },
+    {
+      "name": "Compliance Status Badges",
+      "kind": "chip",
+      "refersTo": "badge-licensed",
+      "description": "Regulatory status badges for Licensed, Medi-Cal ALW, and Probation states.",
+      "html": "<div class=\"ds-badges\"><span class=\"ds-badge ds-badge-ok\">Licensed</span><span class=\"ds-badge ds-badge-alw\">Medi-Cal ALW</span><span class=\"ds-badge ds-badge-danger\">Probation</span></div>",
+      "css": ".ds-badges { display: flex; gap: 0.4rem; flex-wrap: wrap; font-family: \"Public Sans\", system-ui, sans-serif; } .ds-badge { display: inline-flex; align-items: center; padding: 0.22rem 0.6rem; border-radius: 4px; font-size: 0.75rem; font-weight: 700; border: 1px solid transparent; } .ds-badge-ok { background: #E6F4EA; color: #116638; border-color: #A5D6B7; } .ds-badge-alw { background: #EEF8FB; color: #035275; border-color: #87B8CE; } .ds-badge-danger { background: #FDECEC; color: #9E1B1B; border-color: #E5A0A0; }"
+    },
+    {
+      "name": "CA.gov Navigation Tabs",
+      "kind": "nav",
+      "refersTo": "utility-header",
+      "description": "Primary horizontal navigation tabs with Poppy Gold active underline.",
+      "html": "<nav class=\"ds-nav\"><a class=\"ds-nav-link ds-active\" href=\"#\">Search</a><a class=\"ds-nav-link\" href=\"#\">Compare</a><a class=\"ds-nav-link\" href=\"#\">Data Atlas</a></nav>",
+      "css": ".ds-nav { display: flex; gap: 0.2rem; background: #FFFFFF; border-bottom: 1px solid #D4D9DE; font-family: \"Public Sans\", system-ui, sans-serif; } .ds-nav-link { padding: 0.75rem 0.9rem; color: #323A45; text-decoration: none; font-size: 0.9rem; font-weight: 600; border-bottom: 4px solid transparent; } .ds-nav-link:hover { color: #046B99; background: #EEF8FB; border-bottom-color: #87B8CE; } .ds-nav-link.ds-active { color: #046B99; background: #EEF8FB; border-bottom-color: #FDB81E; }"
+    },
+    {
+      "name": "Facility Compliance Card",
+      "kind": "card",
+      "refersTo": "facility-card",
+      "description": "Full-border directory card pairing plain-English safety summary with 5-column tabular telemetry footer.",
+      "html": "<article class=\"ds-card\"><div class=\"ds-card-body\"><div class=\"ds-card-title\">Oak Crest Residential Care Home</div><div class=\"ds-card-sub\">Rocklin, CA 95765 · Placer County · Small residential home (6 beds)</div></div><div class=\"ds-card-foot\"><span>CDSS #312700311</span><span>6 beds</span><span class=\"ds-clean\">Type A: 0 (Clean)</span></div></article>",
+      "css": ".ds-card { background: #FFFFFF; border: 1px solid #D4D9DE; border-radius: 6px; overflow: hidden; font-family: \"Public Sans\", system-ui, sans-serif; box-shadow: 0 1px 3px rgba(31, 34, 41, 0.06); } .ds-card-body { padding: 1rem 1.25rem; } .ds-card-title { font-size: 1.1rem; font-weight: 800; color: #046B99; } .ds-card-sub { font-size: 0.875rem; color: #424B54; margin-top: 0.25rem; } .ds-card-foot { background: #F6F8FA; border-top: 1px solid #E3E8EC; padding: 0.7rem 1.25rem; display: flex; gap: 1.5rem; font-size: 0.85rem; font-weight: 700; font-variant-numeric: tabular-nums; color: #1F2229; } .ds-clean { color: #116638; }"
+    }
+  ],
+  "narrative": {
+    "northStar": "The California Civic Registry",
+    "overview": "California RCFE Catalog speaks with the calm, verifiable authority of California's public-service web standards—modeled directly on the California State Web Template v6.6 Oceanside system and paired with MIT-licensed @cagov/ds-icons vector icons. Families researching senior care under time pressure need instant scannability, trustworthy provenance, and zero friction rather than commercial lead-generation funnels.\n\nThe system deliberately rejects warm-cream serif editorial tropes, soft decorative gradients, one-sided colored card bars, and commercial senior-living broker styling. Every surface separates verified public compliance data from interactive controls through disciplined Oceanside color roles, tabular numeric alignment, and full-border card framing.",
+    "keyCharacteristics": [
+      "Official CA.gov Oceanside v6.6 civic palette anchored by California Ocean Blue, Poppy Gold navigation/utility rules, and Standout Slate framing.",
+      "Authentic MIT-licensed @cagov/ds-icons inline SVGs (cal-bear, ca-state, shield-check, file-certificate, house, hand-heart, location, warning-triangle, institute, external-link).",
+      "Honest civic attribution: clearly discloses daily CDSS & DHCS data provenance without misusing the official Great Seal of California or impersonating a .ca.gov agency.",
+      "Fixed rem operational typography in Public Sans with tabular-nums across every license number, bed count, distance pill, and citation column."
+    ],
+    "rules": [
+      {
+        "name": "The Poppy Gold Discipline Rule",
+        "body": "California Poppy Gold (#FDB81E) marks civic framing and active location only (utility rule, active tab underline, compare tray bar, footer edge, bear emblem, focus halo). Never place white text on Poppy Gold or use it for generic buttons.",
+        "section": "colors"
+      },
+      {
+        "name": "The Full-Border Framing Rule",
+        "body": "Every card, panel, KPI box, and alert banner uses a complete uniform perimeter border paired with leading @cagov/ds-icons badges—never a one-sided thick accent stripe on a rounded box and never nested bordered cards inside panels.",
+        "section": "colors"
+      }
+    ],
+    "dos": [
+      "Do use official MIT-licensed @cagov/ds-icons via <CaIcon /> for every UI and regulatory icon so stroke weight and proportions remain uniform.",
+      "Do preserve the honest utility-bar and footer non-agency disclosure wherever California civic marks appear.",
+      "Do apply .tabular (font-variant-numeric: tabular-nums) to every license number, bed capacity, distance pill, and citation table.",
+      "Do keep every CSS gradient out of /assets/styles.css (enforced by automated anti-slop tests) and respect prefers-reduced-motion."
+    ],
+    "donts": [
+      "Don't use the official Great Seal of California or claim to be an official .ca.gov state government website.",
+      "Don't add one-sided thick accent stripes on rounded cards or alert banners—use full borders, tinted surfaces, and leading icons instead.",
+      "Don't introduce decorative emojis, purple/indigo AI gradients, or tracked-out all-caps eyebrow kickers above headings.",
+      "Don't break zero-bloat SSR parity (.md mirrors, Schema.org JSON-LD, WebMCP contracts, or CA H&S Code § 1569.47 statutory guardrails)."
+    ]
+  },
+  "designMdFingerprint": {
+    "algorithm": "sha256",
+    "normalization": "lf-v1",
+    "digest": "1da23c68e85f96d1aaae24e112fc5b88b5e5ff00c48bd122414972575bf9bae2"
+  }
+}

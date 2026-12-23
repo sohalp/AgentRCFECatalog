@@ -16,28 +16,28 @@ function CompareVisualBars(props: { facilities: ReadonlyArray<CanonicalFacility>
       label: "Type A Citations",
       subtitle: "Lower is better (immediate safety risk)",
       getVal: (f: CanonicalFacility) => f.compliance_summary_reported.type_a_citations,
-      barColor: (v: number) => (v === 0 ? "#0F5132" : v <= 2 ? "#D97706" : "#991B1B"),
+      barColor: (v: number) => (v === 0 ? "#116638" : v <= 2 ? "#D97706" : "#9E1B1B"),
       unit: "",
     },
     {
       label: "Type B Citations",
       subtitle: "Indirect regulatory risk",
       getVal: (f: CanonicalFacility) => f.compliance_summary_reported.type_b_citations,
-      barColor: (v: number) => (v === 0 ? "#0F5132" : v <= 3 ? "#3C8C62" : "#B45309"),
+      barColor: (v: number) => (v === 0 ? "#116638" : v <= 3 ? "#4993B5" : "#B45309"),
       unit: "",
     },
     {
       label: "Substantiated Complaints",
       subtitle: "Confirmed CDSS allegations",
       getVal: (f: CanonicalFacility) => f.compliance_summary_reported.substantiated_complaints,
-      barColor: (v: number) => (v === 0 ? "#0F5132" : "#991B1B"),
+      barColor: (v: number) => (v === 0 ? "#116638" : "#9E1B1B"),
       unit: "",
     },
     {
       label: "Licensed Bed Capacity",
       subtitle: "1–6 beds = residential home; 7+ = assisted living",
       getVal: (f: CanonicalFacility) => f.capacity ?? 0,
-      barColor: (v: number) => (v <= 6 ? "#0F5132" : "#1E40AF"),
+      barColor: (v: number) => (v <= 6 ? "#046B99" : "#323A45"),
       unit: " beds",
     },
   ];
@@ -88,10 +88,10 @@ function CompareVisualBars(props: { facilities: ReadonlyArray<CanonicalFacility>
                   const fill = m.barColor(val);
                   return (
                     <g>
-                      <text x="12" y={rowY + 15} class="svg-cite-title" fill="#1C1917">
+                      <text x="12" y={rowY + 15} class="svg-cite-title" fill="#1F2229">
                         {truncateName(f.name, 27)}
                       </text>
-                      <rect x={barX} y={rowY + 3} width={barW} height="16" rx="3" fill="#F3F1EC" />
+                      <rect x={barX} y={rowY + 3} width={barW} height="16" rx="3" fill="#EEF3F6" />
                       <rect x={barX} y={rowY + 3} width={fillW} height="16" rx="3" fill={fill}>
                         <title>
                           {f.name}: {val.toLocaleString("en-US")}

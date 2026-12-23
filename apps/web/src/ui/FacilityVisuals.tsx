@@ -14,15 +14,15 @@ function classifyMetricStanding(
   p75: number,
 ): { label: string; color: string; pillClass: string } {
   if (value === 0) {
-    return { label: "Zero reported", color: "#0F5132", pillClass: "viz-pill-good" };
+    return { label: "Zero reported", color: "#116638", pillClass: "viz-pill-good" };
   }
   if (value <= median) {
-    return { label: "At/below median", color: "#0F5132", pillClass: "viz-pill-good" };
+    return { label: "At/below median", color: "#046B99", pillClass: "viz-pill-good" };
   }
   if (value <= p75) {
     return { label: "Within top 75%", color: "#B45309", pillClass: "viz-pill-warn" };
   }
-  return { label: "Above 75% of peers", color: "#991B1B", pillClass: "viz-pill-alert" };
+  return { label: "Above 75% of peers", color: "#9E1B1B", pillClass: "viz-pill-alert" };
 }
 
 export function FacilityPeerBenchmarkCard(props: {
@@ -123,7 +123,7 @@ export function FacilityPeerBenchmarkCard(props: {
                 </text>
 
                 {/* Base track */}
-                <rect x={trackX} y={cy - 6} width={trackW} height="12" rx="6" fill="#EFECE6" />
+                <rect x={trackX} y={cy - 6} width={trackW} height="12" rx="6" fill="#EEF3F6" />
 
                 {/* 0 -> p75 typical peer band */}
                 {p75X > trackX ? (
@@ -133,7 +133,7 @@ export function FacilityPeerBenchmarkCard(props: {
                     width={Math.max(2, p75X - trackX)}
                     height="12"
                     rx="6"
-                    fill="#D5E8DC"
+                    fill="#D6ECF4"
                   />
                 ) : null}
 
@@ -143,7 +143,7 @@ export function FacilityPeerBenchmarkCard(props: {
                   y1={cy - 11}
                   x2={medX}
                   y2={cy + 11}
-                  stroke="#0F5132"
+                  stroke="#046B99"
                   stroke-width="2"
                 >
                   <title>Peer median: {r.median}</title>
@@ -155,7 +155,7 @@ export function FacilityPeerBenchmarkCard(props: {
                   y1={cy - 10}
                   x2={p75X}
                   y2={cy + 10}
-                  stroke="#78716C"
+                  stroke="#5A6570"
                   stroke-width="1.5"
                   stroke-dasharray="2 2"
                 >
@@ -165,7 +165,7 @@ export function FacilityPeerBenchmarkCard(props: {
                 {/* Peer average subtle diamond */}
                 <polygon
                   points={`${avgX},${cy - 4.5} ${avgX + 4.5},${cy} ${avgX},${cy + 4.5} ${avgX - 4.5},${cy}`}
-                  fill="#57534E"
+                  fill="#424B54"
                 >
                   <title>Peer average: {r.avg}</title>
                 </polygon>
@@ -203,11 +203,11 @@ export function FacilityPeerBenchmarkCard(props: {
 
         <div class="viz-legend tabular" aria-label="Peer benchmark legend">
           <span class="viz-legend-item">
-            <span class="viz-dot-swatch" style="background:#0F5132"></span>
+            <span class="viz-dot-swatch" style="background:#116638"></span>
             This facility (colored by standing)
           </span>
           <span class="viz-legend-item">
-            <span class="viz-swatch" style="background:#D5E8DC"></span>
+            <span class="viz-swatch" style="background:#D6ECF4"></span>
             0 to 75th percentile peer range
           </span>
           <span class="viz-legend-item">
@@ -215,7 +215,7 @@ export function FacilityPeerBenchmarkCard(props: {
             Peer median
           </span>
           <span class="viz-legend-item">
-            <span class="viz-diamond-swatch" style="background:#57534E"></span>
+            <span class="viz-diamond-swatch" style="background:#424B54"></span>
             Peer average
           </span>
         </div>
@@ -419,7 +419,7 @@ export function FacilityInspectionTimeline(props: { profile: DetailedFacilityPro
                   y1="18"
                   x2={x}
                   y2={axisY}
-                  stroke="#E5E2DC"
+                  stroke="#D4D9DE"
                   stroke-width="1"
                   stroke-dasharray="3 3"
                 />
@@ -434,7 +434,7 @@ export function FacilityInspectionTimeline(props: { profile: DetailedFacilityPro
           <text x="6" y={visitY + 4} class="svg-row-label">
             CDSS Visits
           </text>
-          <line x1={leftPad} y1={visitY} x2={leftPad + plotW} y2={visitY} stroke="#CFC9BE" stroke-width="1.5" />
+          <line x1={leftPad} y1={visitY} x2={leftPad + plotW} y2={visitY} stroke="#9EB5C0" stroke-width="1.5" />
 
           <text x="6" y={complaintY + 4} class="svg-row-label">
             Complaints
@@ -444,7 +444,7 @@ export function FacilityInspectionTimeline(props: { profile: DetailedFacilityPro
             y1={complaintY}
             x2={leftPad + plotW}
             y2={complaintY}
-            stroke="#CFC9BE"
+            stroke="#9EB5C0"
             stroke-width="1.5"
           />
 
@@ -456,7 +456,7 @@ export function FacilityInspectionTimeline(props: { profile: DetailedFacilityPro
                   cx={pt.x}
                   cy={pt.y}
                   r="5.5"
-                  fill="#0F5132"
+                  fill="#046B99"
                   stroke="#FFFFFF"
                   stroke-width="1.5"
                 >
@@ -470,7 +470,7 @@ export function FacilityInspectionTimeline(props: { profile: DetailedFacilityPro
                   cx={pt.x}
                   cy={pt.y}
                   r="4.8"
-                  fill="#FAF9F6"
+                  fill="#FFFFFF"
                   stroke="#B45309"
                   stroke-width="2"
                 >
@@ -482,7 +482,7 @@ export function FacilityInspectionTimeline(props: { profile: DetailedFacilityPro
               return (
                 <polygon
                   points={`${pt.x},${pt.y - 7} ${pt.x + 7},${pt.y} ${pt.x},${pt.y + 7} ${pt.x - 7},${pt.y}`}
-                  fill="#991B1B"
+                  fill="#9E1B1B"
                   stroke="#FFFFFF"
                   stroke-width="1.2"
                 >
@@ -510,8 +510,8 @@ export function FacilityInspectionTimeline(props: { profile: DetailedFacilityPro
                 cx={pt.x}
                 cy={pt.y}
                 r="4.2"
-                fill="#FAF9F6"
-                stroke="#78716C"
+                fill="#FFFFFF"
+                stroke="#5A6570"
                 stroke-width="1.8"
               >
                 <title>{pt.tooltip}</title>
@@ -522,7 +522,7 @@ export function FacilityInspectionTimeline(props: { profile: DetailedFacilityPro
 
         <div class="viz-legend tabular" aria-label="Timeline symbol legend">
           <span class="viz-legend-item">
-            <span class="viz-dot-swatch" style="background:#0F5132"></span>
+            <span class="viz-dot-swatch" style="background:#046B99"></span>
             Evaluation / Inspection
           </span>
           <span class="viz-legend-item">
@@ -530,7 +530,7 @@ export function FacilityInspectionTimeline(props: { profile: DetailedFacilityPro
             Complaint / Other Visit
           </span>
           <span class="viz-legend-item">
-            <span class="viz-diamond-swatch" style="background:#991B1B"></span>
+            <span class="viz-diamond-swatch" style="background:#9E1B1B"></span>
             Substantiated / Type A Complaint
           </span>
           <span class="viz-legend-item">
@@ -538,7 +538,7 @@ export function FacilityInspectionTimeline(props: { profile: DetailedFacilityPro
             Type B Only Complaint
           </span>
           <span class="viz-legend-item">
-            <span class="viz-ring-swatch" style="border-color:#78716C"></span>
+            <span class="viz-ring-swatch" style="border-color:#5A6570"></span>
             Unsubstantiated / Inconclusive
           </span>
         </div>

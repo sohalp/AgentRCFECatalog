@@ -33,11 +33,11 @@ export const MAP_LENS_CONFIG: Record<
     shortLabel: "Homes",
     subtitle: "Actively licensed RCFEs per California county",
     swatches: [
-      { color: "#EFECE6", label: "0" },
-      { color: "#D5E8DC", label: "1–15" },
-      { color: "#92C5A7", label: "16–99" },
-      { color: "#3C8C62", label: "100–399" },
-      { color: "#0F5132", label: "400+" },
+      { color: "#EEF3F6", label: "0" },
+      { color: "#D6ECF4", label: "1–15" },
+      { color: "#87B8CE", label: "16–99" },
+      { color: "#4993B5", label: "100–399" },
+      { color: "#046B99", label: "400+" },
     ],
   },
   beds: {
@@ -45,11 +45,11 @@ export const MAP_LENS_CONFIG: Record<
     shortLabel: "Beds",
     subtitle: "Total actively licensed resident bed capacity per county",
     swatches: [
-      { color: "#EFECE6", label: "0" },
-      { color: "#D5E8DC", label: "1–500" },
-      { color: "#92C5A7", label: "501–2,999" },
-      { color: "#3C8C62", label: "3,000–9,999" },
-      { color: "#0F5132", label: "10,000+" },
+      { color: "#EEF3F6", label: "0" },
+      { color: "#D6ECF4", label: "1–500" },
+      { color: "#87B8CE", label: "501–2,999" },
+      { color: "#4993B5", label: "3,000–9,999" },
+      { color: "#046B99", label: "10,000+" },
     ],
   },
   alw: {
@@ -57,11 +57,11 @@ export const MAP_LENS_CONFIG: Record<
     shortLabel: "Medi-Cal ALW",
     subtitle: "Counties with active DHCS Medi-Cal Assisted Living Waiver homes",
     swatches: [
-      { color: "#EFECE6", label: "No ALW homes" },
-      { color: "#BFDBFE", label: "1–15" },
-      { color: "#60A5FA", label: "16–69" },
-      { color: "#2563EB", label: "70–149" },
-      { color: "#1E3A8A", label: "150+" },
+      { color: "#EEF3F6", label: "No ALW homes" },
+      { color: "#CFE4F2", label: "1–15" },
+      { color: "#7CB1D6", label: "16–69" },
+      { color: "#2672A8", label: "70–149" },
+      { color: "#153D63", label: "150+" },
     ],
   },
   clean: {
@@ -69,11 +69,11 @@ export const MAP_LENS_CONFIG: Record<
     shortLabel: "0 Type A %",
     subtitle: "Share of actively licensed homes with zero reported Type A citations",
     swatches: [
-      { color: "#EFECE6", label: "No licensed" },
+      { color: "#EEF3F6", label: "No licensed" },
       { color: "#FDE68A", label: "< 40%" },
-      { color: "#D9E8BC", label: "40–49%" },
-      { color: "#74B48C", label: "50–64%" },
-      { color: "#0F5132", label: "65%+" },
+      { color: "#CFEAD9", label: "40–49%" },
+      { color: "#52A675", label: "50–64%" },
+      { color: "#116638", label: "65%+" },
     ],
   },
 };
@@ -83,31 +83,31 @@ export function fillForCountyMetric(
   d: { licensed: number; licensedBeds: number; alwLicensed: number; cleanPct: number | null },
 ): string {
   if (lens === "licensed") {
-    if (d.licensed <= 0) return "#EFECE6";
-    if (d.licensed <= 15) return "#D5E8DC";
-    if (d.licensed <= 99) return "#92C5A7";
-    if (d.licensed <= 399) return "#3C8C62";
-    return "#0F5132";
+    if (d.licensed <= 0) return "#EEF3F6";
+    if (d.licensed <= 15) return "#D6ECF4";
+    if (d.licensed <= 99) return "#87B8CE";
+    if (d.licensed <= 399) return "#4993B5";
+    return "#046B99";
   }
   if (lens === "beds") {
-    if (d.licensedBeds <= 0) return "#EFECE6";
-    if (d.licensedBeds <= 500) return "#D5E8DC";
-    if (d.licensedBeds <= 2999) return "#92C5A7";
-    if (d.licensedBeds <= 9999) return "#3C8C62";
-    return "#0F5132";
+    if (d.licensedBeds <= 0) return "#EEF3F6";
+    if (d.licensedBeds <= 500) return "#D6ECF4";
+    if (d.licensedBeds <= 2999) return "#87B8CE";
+    if (d.licensedBeds <= 9999) return "#4993B5";
+    return "#046B99";
   }
   if (lens === "alw") {
-    if (d.alwLicensed <= 0) return "#EFECE6";
-    if (d.alwLicensed <= 15) return "#BFDBFE";
-    if (d.alwLicensed <= 69) return "#60A5FA";
-    if (d.alwLicensed <= 149) return "#2563EB";
-    return "#1E3A8A";
+    if (d.alwLicensed <= 0) return "#EEF3F6";
+    if (d.alwLicensed <= 15) return "#CFE4F2";
+    if (d.alwLicensed <= 69) return "#7CB1D6";
+    if (d.alwLicensed <= 149) return "#2672A8";
+    return "#153D63";
   }
-  if (d.cleanPct === null) return "#EFECE6";
+  if (d.cleanPct === null) return "#EEF3F6";
   if (d.cleanPct < 40) return "#FDE68A";
-  if (d.cleanPct < 50) return "#D9E8BC";
-  if (d.cleanPct < 65) return "#74B48C";
-  return "#0F5132";
+  if (d.cleanPct < 50) return "#CFEAD9";
+  if (d.cleanPct < 65) return "#52A675";
+  return "#116638";
 }
 
 function buildCountyMapEnhancementScript(containerId: string, defaultLens: CountyMapLens): string {
@@ -155,7 +155,7 @@ function buildCountyMapEnhancementScript(containerId: string, defaultLens: Count
       else btn.classList.remove('is-active');
     });
     shapes.forEach(function(el) {
-      var fill = el.getAttribute('data-fill-' + lens) || '#EFECE6';
+      var fill = el.getAttribute('data-fill-' + lens) || '#EEF3F6';
       var path = el.querySelector('path');
       if (path) path.setAttribute('fill', fill);
     });
@@ -173,8 +173,8 @@ function buildCountyMapEnhancementScript(containerId: string, defaultLens: Count
     var zeroA = Number(el.getAttribute('data-zero-a') || '0');
     var cleanPct = licensed > 0 ? ((zeroA / licensed) * 100).toFixed(1) + '%' : 'N/A';
 
-    var html = '<div class="viz-readout-kicker">Selected County</div>'
-      + '<h3 class="viz-readout-title">' + name + ' County</h3>'
+    var html = '<h3 class="viz-readout-title">' + name + ' County</h3>'
+      + '<p class="viz-readout-sub">Selected county licensing and compliance totals</p>'
       + '<dl class="viz-readout-grid tabular">'
       + '<div><dt>Actively Licensed</dt><dd>' + licensed.toLocaleString('en-US') + '</dd></div>'
       + '<div><dt>Licensed Beds</dt><dd>' + beds.toLocaleString('en-US') + '</dd></div>'
@@ -355,7 +355,7 @@ export function CaliforniaCountyMap(props: {
                     <path
                       d={c.d}
                       fill={c.fills[defaultLens]}
-                      stroke="#FAF9F6"
+                      stroke="#FFFFFF"
                       stroke-width="1"
                       stroke-linejoin="round"
                     >
@@ -376,7 +376,7 @@ export function CaliforniaCountyMap(props: {
                   <path
                     d={c.d}
                     fill={c.fills[defaultLens]}
-                    stroke="#FAF9F6"
+                    stroke="#FFFFFF"
                     stroke-width="1"
                     stroke-linejoin="round"
                   >
@@ -399,8 +399,8 @@ export function CaliforniaCountyMap(props: {
 
         <aside class="viz-map-sidebar" aria-live="polite">
           <div class="viz-readout-card" data-map-readout>
-            <div class="viz-readout-kicker">Statewide Coverage (Hover or Tap Any County)</div>
             <h3 class="viz-readout-title">All 58 California Counties</h3>
+            <p class="viz-readout-sub">Hover or tap any county on the map to inspect local totals.</p>
             <dl class="viz-readout-grid tabular">
               <div>
                 <dt>Actively Licensed</dt>
@@ -445,10 +445,10 @@ export function CaliforniaCountyMap(props: {
 }
 
 const TIER_COLORS: Record<SizeTierMetric["key"], string> = {
-  small: "#0F5132",
-  mid: "#B45309",
-  large: "#1E40AF",
-  unspecified: "#78716C",
+  small: "#046B99",
+  mid: "#D97706",
+  large: "#323A45",
+  unspecified: "#7B8794",
 };
 
 const TIER_LINKS: Record<SizeTierMetric["key"], string> = {
@@ -520,7 +520,7 @@ export function SmallHomeParadoxChart(props: {
 
       <figure class="viz-figure">
         <svg
-          class="viz-svg-full"
+          class="viz-svg-full viz-paradox-desktop"
           viewBox="0 0 680 176"
           role="img"
           aria-label={ariaSummary}
@@ -539,7 +539,7 @@ export function SmallHomeParadoxChart(props: {
                 width={s.width}
                 height={barH}
                 fill={TIER_COLORS[s.tier.key]}
-                stroke="#FAF9F6"
+                stroke="#FFFFFF"
                 stroke-width="1.5"
               >
                 <title>
@@ -571,7 +571,7 @@ export function SmallHomeParadoxChart(props: {
                 width={s.width}
                 height={barH}
                 fill={TIER_COLORS[s.tier.key]}
-                stroke="#FAF9F6"
+                stroke="#FFFFFF"
                 stroke-width="1.5"
               >
                 <title>
@@ -591,6 +591,39 @@ export function SmallHomeParadoxChart(props: {
             </g>
           ))}
         </svg>
+
+        <div class="viz-paradox-mobile tabular" aria-hidden="true">
+          <div class="viz-mbar-group">
+            <div class="viz-mbar-label">
+              Share of Licensed Facilities ({props.totalLicensed.toLocaleString("en-US")} homes)
+            </div>
+            <div class="viz-mbar-track">
+              {tiers.map((t) => (
+                <span
+                  class="viz-mbar-seg"
+                  style={`width:${t.facilitySharePct}%;background:${TIER_COLORS[t.key]}`}
+                >
+                  {t.facilitySharePct >= 14 ? `${t.facilitySharePct}%` : ""}
+                </span>
+              ))}
+            </div>
+          </div>
+          <div class="viz-mbar-group">
+            <div class="viz-mbar-label">
+              Share of Licensed Beds ({props.totalBeds.toLocaleString("en-US")} beds)
+            </div>
+            <div class="viz-mbar-track">
+              {tiers.map((t) => (
+                <span
+                  class="viz-mbar-seg"
+                  style={`width:${t.bedSharePct}%;background:${TIER_COLORS[t.key]}`}
+                >
+                  {t.bedSharePct >= 14 ? `${t.bedSharePct}%` : ""}
+                </span>
+              ))}
+            </div>
+          </div>
+        </div>
 
         <div class="viz-tier-cards tabular">
           {tiers.map((t) => (
@@ -639,7 +672,7 @@ export function TypeADistributionChart(props: {
       label: "Zero Type A Citations",
       count: props.zeroTypeA,
       pct: Number(((props.zeroTypeA / denom) * 100).toFixed(1)),
-      color: "#0F5132",
+      color: "#116638",
       note: "No immediate health or safety citations reported",
     },
     {
@@ -653,7 +686,7 @@ export function TypeADistributionChart(props: {
       label: "3+ Type A Citations",
       count: props.threePlusTypeA,
       pct: Number(((props.threePlusTypeA / denom) * 100).toFixed(1)),
-      color: "#991B1B",
+      color: "#9E1B1B",
       note: "Inspect recency and complaint history carefully before touring",
     },
   ];
@@ -800,7 +833,7 @@ export function TopCitationsChart(props: {
             const barW = Math.max(6, Math.round((item.citationCount / maxCount) * barAreaW));
             const shortTitle =
               item.title.length > 30 ? `${item.title.slice(0, 29).trimEnd()}…` : item.title;
-            const fill = idx < 2 ? "#0F5132" : idx < 5 ? "#2B6E4E" : "#5D8F74";
+            const fill = idx < 2 ? "#046B99" : idx < 5 ? "#3586AB" : "#78AFC9";
             return (
               <g>
                 <text x="8" y={y + 15} class="svg-cite-code">
@@ -815,7 +848,7 @@ export function TopCitationsChart(props: {
                   width={barAreaW}
                   height="22"
                   rx="3"
-                  fill="#F3F1EC"
+                  fill="#EEF3F6"
                 />
                 <rect
                   x={labelW}

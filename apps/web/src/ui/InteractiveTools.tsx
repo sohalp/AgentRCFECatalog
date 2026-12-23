@@ -35,10 +35,10 @@ function buildNeighborhoodMapScript(panelId: string): string {
   var initialized = false;
 
   function markerStyle(p) {
-    var fill = '#0F5132';
-    if (p.status === 'Probation' || p.status === 'Closed') fill = '#991B1B';
+    var fill = '#116638';
+    if (p.status === 'Probation' || p.status === 'Closed') fill = '#9E1B1B';
     else if (p.typeA > 0) fill = '#D97706';
-    var stroke = p.alw ? '#1E40AF' : '#FFFFFF';
+    var stroke = p.alw ? '#046B99' : '#FFFFFF';
     var strokeWidth = p.alw ? 3 : 2;
     return { fill: fill, stroke: stroke, strokeWidth: strokeWidth };
   }
@@ -70,7 +70,7 @@ function buildNeighborhoodMapScript(panelId: string): string {
         + '</circle></a>';
     }).join('');
     canvasEl.innerHTML = '<div class="viz-map-fallback"><svg viewBox="0 0 ' + w + ' ' + h + '" class="viz-svg-full" role="img" aria-label="Coordinate plot of ' + points.length + ' geocoded facilities">'
-      + '<rect x="0" y="0" width="' + w + '" height="' + h + '" fill="#FAF9F6" />'
+      + '<rect x="0" y="0" width="' + w + '" height="' + h + '" fill="#F6FAFC" />'
       + circles
       + '</svg><p class="viz-card-note" style="margin:0.5rem 0 0;">Showing offline coordinate plot for ' + points.length + ' geocoded homes (click any pin to open its dossier).</p></div>';
   }
@@ -90,11 +90,11 @@ function buildNeighborhoodMapScript(panelId: string): string {
       if (payload.radiusMiles) {
         L.circle([payload.center.lat, payload.center.lng], {
           radius: payload.radiusMiles * 1609.344,
-          color: '#0F5132',
+          color: '#046B99',
           weight: 1.5,
           dashArray: '5 5',
-          fillColor: '#0F5132',
-          fillOpacity: 0.04
+          fillColor: '#046B99',
+          fillOpacity: 0.06
         }).addTo(map);
       }
     }
@@ -117,7 +117,7 @@ function buildNeighborhoodMapScript(panelId: string): string {
         + '<div class="map-popup-stats">'
         + (p.capacity !== null ? esc(p.capacity) + ' beds · ' : '')
         + 'Type A: <strong>' + esc(p.typeA) + '</strong> · Type B: ' + esc(p.typeB)
-        + (p.alw ? ' · <span style="color:#1E40AF;font-weight:600;">Medi-Cal ALW</span>' : '')
+        + (p.alw ? ' · <span style="color:#046B99;font-weight:700;">Medi-Cal ALW</span>' : '')
         + (p.distanceMiles !== null ? ' · ' + esc(p.distanceMiles.toFixed(1)) + ' mi' : '')
         + '</div>'
         + '<div class="map-popup-links">'

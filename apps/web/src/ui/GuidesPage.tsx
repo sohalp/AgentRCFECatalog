@@ -22,16 +22,18 @@ export function GuidesIndexPage(props: { guides: RegulatoryGuide[] }) {
       <div class="facility-list">
         {props.guides.map((g) => (
           <article class="facility-card">
-            <h2 class="facility-name" style="margin-bottom:0.35rem;">
-              <a href={`/guides/${g.slug}`}>{g.title}</a>
-            </h2>
-            <p class="facility-address" style="margin-bottom:0.75rem;">
-              {g.description}
-            </p>
-            <div class="card-footer-links" style="margin-top:0;">
-              <a href={`/guides/${g.slug}`}>Read full guide</a>
-              <a href={`/guides/${g.slug}.md`}>Markdown (.md)</a>
-              <span class="mono">Updated {g.updatedDate}</span>
+            <div class="guide-card-inner">
+              <h2 class="facility-name" style="margin-bottom:0.35rem;">
+                <a href={`/guides/${g.slug}`}>{g.title}</a>
+              </h2>
+              <p class="facility-address" style="margin-bottom:0.75rem;">
+                {g.description}
+              </p>
+              <div class="card-footer-links">
+                <a href={`/guides/${g.slug}`}>Read full guide</a>
+                <a href={`/guides/${g.slug}.md`}>Markdown (.md)</a>
+                <span class="mono">Updated {g.updatedDate}</span>
+              </div>
             </div>
           </article>
         ))}
@@ -52,7 +54,7 @@ export function GuideDetailPage(props: {
         <a href="/">Directory</a> / <a href="/guides">Guides</a> / <span>{guide.shortTitle}</span>
       </nav>
 
-      <article class="panel">
+      <article class="panel guide-prose">
         <div class="facility-card-top">
           <div>
             <h1>{guide.title}</h1>

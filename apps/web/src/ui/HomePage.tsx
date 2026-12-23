@@ -1,6 +1,7 @@
 import type { CountyCatalogSummary, FacilitySearchPage, StatewideInsightsSnapshot } from "@rcfe/db";
 import type { CanonicalFacility } from "@rcfe/shared";
 import type { ParsedSearchQuery } from "../query-params.js";
+import { CaIcon } from "./CaIcons.js";
 import { NeighborhoodMapPanel } from "./InteractiveTools.js";
 import { SmallHomeParadoxChart } from "./Visuals.js";
 
@@ -11,13 +12,62 @@ export function formatFacilityTypeShort(code: string): string {
 }
 
 export function StatusBadge(props: { status: CanonicalFacility["license_status"] }) {
-  const cls =
-    props.status === "Licensed"
-      ? "badge badge-licensed"
-      : props.status === "Probation" || props.status === "Closed"
-        ? "badge badge-danger"
-        : "badge badge-warn";
-  return <span class={cls}>{props.status}</span>;
+  if (props.status === "Licensed") {
+    return (
+      <span class="badge badge-licensed">
+        <CaIcon name="check-fill" size="xs" />
+        <span>{props.status}</span>
+      </span>
+    );
+  }
+  if (props.status === "Probation" || props.status === "Closed") {
+    return (
+      <span class="badge badge-danger">
+        <CaIcon name="warning-triangle" size="xs" />
+        <span>{props.status}</span>
+      </span>
+    );
+  }
+  return (
+    <span class="badge badge-warn">
+      <CaIcon name="info-line" size="xs" />
+      <span>{props.status}</span>
+    </span>
+  );
+}
+
+function buildFacilitySummaryLine(f: CanonicalFacility): { text: string; isAlert: boolean } {
+  const c = f.compliance_summary_reported;
+  const bedPart =
+    f.facility_type === "RCFE_SMALL_BOARD_AND_CARE"
+      ? `Small residential board-and-care home${f.capacity !== null ? ` (${f.capacity} beds)` : ""}`
+      : f.facility_type === "RCFE_CONTINUING_CARE_RETIREMENT_COMMUNITY"
+        ? `Continuing care retirement community${f.capacity !== null ? ` (${f.capacity} beds)` : ""}`
+        : `Assisted living community${f.capacity !== null ? ` (${f.capacity} beds)` : ""}`;
+
+  if (f.license_status === "Probation") {
+    return {
+      text: `License on Probation under CDSS review · ${c.type_a_citations} Type A citation${c.type_a_citations === 1 ? "" : "s"} on record — review official CDSS report before touring.`,
+      isAlert: true,
+    };
+  }
+  if (f.license_status === "Closed") {
+    return {
+      text: `Archived closed facility${f.closed_date ? ` (closed ${f.closed_date})` : ""} · Historical CDSS compliance record retained for transparency.`,
+      isAlert: true,
+    };
+  }
+  if (c.type_a_citations > 0) {
+    return {
+      text: `${bedPart} · ${c.type_a_citations} Type A immediate safety citation${c.type_a_citations === 1 ? "" : "s"} reported — verify dates and correction plans.`,
+      isAlert: true,
+    };
+  }
+  const visitNote = c.total_visits > 0 ? ` across ${c.total_visits} CDSS visit${c.total_visits === 1 ? "" : "s"}` : "";
+  return {
+    text: `${bedPart} · Zero Type A immediate safety citations reported${visitNote}.`,
+    isAlert: false,
+  };
 }
 
 function buildPageUrl(params: ParsedSearchQuery, nextOffset: number): string {
@@ -48,71 +98,90 @@ export function FacilityCard(props: { facility: CanonicalFacility; distanceMiles
   const fullAddr = [f.location.address, f.location.city, f.location.state, f.location.zip]
     .filter(Boolean)
     .join(", ");
+  const summary = buildFacilitySummaryLine(f);
+  const isHighAttention = f.license_status === "Probation" || f.license_status === "Closed";
 
   return (
-    <article class="facility-card">
-      <div class="facility-card-top">
-        <div>
-          <h3 class="facility-name">
-            <a href={`/facility/${f.cdss_facility_number}`}>{f.name}</a>
-          </h3>
-          <p class="facility-address">
-            {fullAddr || "Address not listed by CDSS"}
-            {f.location.county ? ` (${f.location.county} County)` : ""}
-            {f.phone ? ` · ${f.phone}` : ""}
-          </p>
-        </div>
-        <div class="badges">
-          {props.distanceMiles !== null ? (
-            <span class="distance-pill tabular">{props.distanceMiles.toFixed(1)} mi</span>
-          ) : null}
-          <StatusBadge status={f.license_status} />
-          <span class="badge badge-neutral">{formatFacilityTypeShort(f.facility_type)}</span>
-          {f.accepts_alw_medi_cal ? <span class="badge badge-alw">Medi-Cal ALW</span> : null}
-        </div>
-      </div>
-
-      <div class="card-metrics tabular">
-        <div class="metric-item">
-          <span class="metric-k">CDSS License #</span>
-          <span class="metric-v mono">{f.cdss_facility_number}</span>
-        </div>
-        <div class="metric-item">
-          <span class="metric-k">Licensed Beds</span>
-          <span class="metric-v">{f.capacity !== null ? `${f.capacity} beds` : "Unspecified"}</span>
-        </div>
-        <div class="metric-item">
-          <span class="metric-k">Type A Citations</span>
-          <span class={c.type_a_citations > 0 ? "metric-v metric-v-alert" : "metric-v"}>
-            {c.type_a_citations}
-          </span>
-        </div>
-        <div class="metric-item">
-          <span class="metric-k">Type B Citations</span>
-          <span class="metric-v">{c.type_b_citations}</span>
-        </div>
-        <div class="metric-item">
-          <span class="metric-k">Last CDSS Visit</span>
-          <span class="metric-v">{c.last_visit_date ?? "None recorded"}</span>
+    <article class={isHighAttention ? "facility-card facility-card-alert" : "facility-card"}>
+      <div class="facility-card-body">
+        <div class="facility-card-top">
+          <div class="facility-card-main">
+            <h3 class="facility-name">
+              <a href={`/facility/${f.cdss_facility_number}`}>{f.name}</a>
+            </h3>
+            <p class="facility-address">
+              {fullAddr || "Address not listed by CDSS"}
+              {f.location.county ? ` · ${f.location.county} County` : ""}
+              {f.phone ? ` · ${f.phone}` : ""}
+            </p>
+            <p class={summary.isAlert ? "facility-summary-line facility-summary-line-alert" : "facility-summary-line"}>
+              {summary.isAlert ? <CaIcon name="warning-triangle" size="xs" /> : null}
+              <span>{summary.text}</span>
+            </p>
+          </div>
+          <div class="badges">
+            {props.distanceMiles !== null ? (
+              <span class="distance-pill tabular">
+                <CaIcon name="location" size="xs" />
+                <span>{props.distanceMiles.toFixed(1)} mi</span>
+              </span>
+            ) : null}
+            <StatusBadge status={f.license_status} />
+            <span class="badge badge-neutral">{formatFacilityTypeShort(f.facility_type)}</span>
+            {f.accepts_alw_medi_cal ? (
+              <span class="badge badge-alw">
+                <CaIcon name="hand-heart" size="xs" />
+                <span>Medi-Cal ALW</span>
+              </span>
+            ) : null}
+          </div>
         </div>
       </div>
 
-      <div class="card-footer-links">
-        <a href={`/facility/${f.cdss_facility_number}`}>View full compliance dossier</a>
-        <a href={`/facility/${f.cdss_facility_number}.md`}>Markdown (.md)</a>
-        <a href={f.provenance.source_url} rel="noopener noreferrer" target="_blank">
-          Official CDSS record
-        </a>
-        <button
-          type="button"
-          class="compare-btn"
-          data-compare-toggle
-          data-facility-id={f.cdss_facility_number}
-          data-facility-name={f.name}
-          aria-pressed="false"
-        >
-          + Compare
-        </button>
+      <div class="card-telemetry-band">
+        <div class="card-metrics tabular">
+          <div class="metric-item">
+            <span class="metric-k">CDSS License #</span>
+            <span class="metric-v mono">{f.cdss_facility_number}</span>
+          </div>
+          <div class="metric-item">
+            <span class="metric-k">Licensed Beds</span>
+            <span class="metric-v">{f.capacity !== null ? `${f.capacity} beds` : "Unspecified"}</span>
+          </div>
+          <div class="metric-item">
+            <span class="metric-k">Type A Citations</span>
+            <span class={c.type_a_citations > 0 ? "metric-v metric-v-alert" : "metric-v metric-v-good"}>
+              {c.type_a_citations === 0 ? "0 (Clean)" : c.type_a_citations}
+            </span>
+          </div>
+          <div class="metric-item">
+            <span class="metric-k">Type B Citations</span>
+            <span class="metric-v">{c.type_b_citations}</span>
+          </div>
+          <div class="metric-item">
+            <span class="metric-k">Last CDSS Visit</span>
+            <span class="metric-v">{c.last_visit_date ?? "None recorded"}</span>
+          </div>
+        </div>
+
+        <div class="card-footer-links">
+          <a href={`/facility/${f.cdss_facility_number}`}>View full compliance dossier</a>
+          <a href={`/facility/${f.cdss_facility_number}.md`}>Markdown (.md)</a>
+          <a class="card-footer-cdss" href={f.provenance.source_url} rel="noopener noreferrer" target="_blank">
+            <span>Official CDSS record</span>
+            <CaIcon name="external-link" size="xs" />
+          </a>
+          <button
+            type="button"
+            class="compare-btn"
+            data-compare-toggle
+            data-facility-id={f.cdss_facility_number}
+            data-facility-name={f.name}
+            aria-pressed="false"
+          >
+            + Compare
+          </button>
+        </div>
       </div>
     </article>
   );
@@ -135,246 +204,291 @@ export function HomePage(props: {
 
   return (
     <>
-      <h1>California Senior Care Licensing &amp; Compliance Directory</h1>
-      <p class="lead">
-        Search all California Residential Care Facilities for the Elderly (RCFEs) using live CDSS inspection
-        records, deterministic Title 22 citation notes, PostGIS distance filtering, and DHCS Medi-Cal Assisted
-        Living Waiver rosters — free and open with zero registration gates.
-      </p>
+      <section class="hero-band" aria-label="California RCFE directory overview and search">
+        <div class="container">
+          <div class="hero-top">
+            <div>
+              <h1>California Senior Care Licensing &amp; Compliance Directory</h1>
+              <p class="lead">
+                Search all {t.totalFacilities.toLocaleString("en-US")} California Residential Care Facilities for the
+                Elderly (RCFEs) using live CDSS inspection records, deterministic Title 22 citation notes, PostGIS
+                distance filtering, and DHCS Medi-Cal Assisted Living Waiver rosters — free and open with zero
+                registration gates.
+              </p>
+            </div>
 
-      <section class="stats-strip tabular" aria-label="Statewide catalog summary">
-        <div class="stat-box">
-          <span class="stat-label">Cataloged RCFEs</span>
-          <span class="stat-value">{t.totalFacilities.toLocaleString("en-US")}</span>
-          <span class="stat-note">{t.licensed.toLocaleString("en-US")} actively licensed</span>
-        </div>
-        <div class="stat-box">
-          <span class="stat-label">Small Board &amp; Care (1–6 Beds)</span>
-          <span class="stat-value">{t.smallBoardAndCareLicensed.toLocaleString("en-US")}</span>
-          <span class="stat-note">{t.assistedLivingLicensed.toLocaleString("en-US")} assisted living (7+)</span>
-        </div>
-        <div class="stat-box">
-          <span class="stat-label">Medi-Cal ALW Homes</span>
-          <span class="stat-value">{t.alwLicensed.toLocaleString("en-US")}</span>
-          <span class="stat-note">Verified from DHCS roster</span>
-        </div>
-        <div class="stat-box">
-          <span class="stat-label">PostGIS Coverage</span>
-          <span class="stat-value">{t.geocoded.toLocaleString("en-US")}</span>
-          <span class="stat-note">
-            Synced {props.summary.lastSuccessfulSyncAt ? props.summary.lastSuccessfulSyncAt.slice(0, 10) : "daily"}
-          </span>
-        </div>
-      </section>
-
-      {props.showVisualHighlights && props.insights ? (
-        <SmallHomeParadoxChart
-          sizeTiers={props.insights.sizeTiers}
-          totalLicensed={props.insights.totals.licensed}
-          totalBeds={props.insights.totals.licensedBeds}
-          compact
-        />
-      ) : null}
-
-      <section class="panel" aria-label="Search California RCFEs">
-        <form method="get" action="/">
-          <div class="search-grid">
-            <div class="field">
-              <label for="city">City</label>
-              <input id="city" name="city" type="text" placeholder="e.g. Rocklin" value={params.city ?? ""} />
-            </div>
-            <div class="field">
-              <label for="zip">ZIP Code</label>
-              <input id="zip" name="zip" type="text" placeholder="e.g. 95765" value={params.zip ?? ""} />
-            </div>
-            <div class="field">
-              <label for="radius_miles">Radius (with City/ZIP)</label>
-              <select id="radius_miles" name="radius_miles">
-                <option value="" selected={params.radius_miles === undefined}>
-                  Exact City / ZIP
-                </option>
-                <option value="5" selected={params.radius_miles === 5}>
-                  Within 5 miles
-                </option>
-                <option value="10" selected={params.radius_miles === 10}>
-                  Within 10 miles
-                </option>
-                <option value="25" selected={params.radius_miles === 25}>
-                  Within 25 miles
-                </option>
-              </select>
-            </div>
-            <div class="field">
-              <label for="county">County</label>
-              <input id="county" name="county" type="text" placeholder="e.g. Placer" value={params.county ?? ""} />
-            </div>
-            <div class="field">
-              <label for="q">Facility Name or Address</label>
-              <input id="q" name="q" type="search" placeholder="Name, licensee, or street" value={params.q ?? ""} />
-            </div>
-            <div class="field">
-              <label for="max_capacity">Max Bed Capacity</label>
-              <select id="max_capacity" name="max_capacity">
-                <option value="" selected={params.max_capacity === undefined}>
-                  Any size
-                </option>
-                <option value="6" selected={params.max_capacity === 6}>
-                  Small Home (up to 6 beds)
-                </option>
-                <option value="15" selected={params.max_capacity === 15}>
-                  Up to 15 beds
-                </option>
-                <option value="50" selected={params.max_capacity === 50}>
-                  Up to 50 beds
-                </option>
-              </select>
-            </div>
-            <div class="field">
-              <label for="license_status">License Status</label>
-              <select id="license_status" name="license_status">
-                <option value="Licensed" selected={params.license_status === "Licensed"}>
-                  Licensed (Active)
-                </option>
-                <option value="Probation" selected={params.license_status === "Probation"}>
-                  On Probation
-                </option>
-                <option value="Pending" selected={params.license_status === "Pending"}>
-                  Pending Application
-                </option>
-                <option value="Closed" selected={params.license_status === "Closed"}>
-                  Closed
-                </option>
-                <option value="ALL" selected={params.license_status === "ALL"}>
-                  All Statuses
-                </option>
-              </select>
-            </div>
-            <div class="field">
-              <label for="sort_by">Sort Order</label>
-              <select id="sort_by" name="sort_by">
-                <option value="" selected={params.sort_by === undefined}>
-                  Default (Nearest / A–Z)
-                </option>
-                <option value="cleanest_compliance" selected={params.sort_by === "cleanest_compliance"}>
-                  Cleanest Compliance Record
-                </option>
-                <option value="capacity_asc" selected={params.sort_by === "capacity_asc"}>
-                  Smallest Capacity First
-                </option>
-                <option value="capacity_desc" selected={params.sort_by === "capacity_desc"}>
-                  Largest Capacity First
-                </option>
-                <option value="name" selected={params.sort_by === "name"}>
-                  Name (A–Z)
-                </option>
-              </select>
+            <div class="stats-strip hero-stats-strip tabular" aria-label="Statewide catalog summary">
+              <div class="stat-box">
+                <span class="stat-label">
+                  <CaIcon name="file-certificate" size="xs" />
+                  <span>Cataloged RCFEs</span>
+                </span>
+                <span class="stat-value">{t.totalFacilities.toLocaleString("en-US")}</span>
+                <span class="stat-note">{t.licensed.toLocaleString("en-US")} actively licensed</span>
+              </div>
+              <div class="stat-box">
+                <span class="stat-label">
+                  <CaIcon name="house" size="xs" />
+                  <span>1–6 Bed Homes</span>
+                </span>
+                <span class="stat-value">{t.smallBoardAndCareLicensed.toLocaleString("en-US")}</span>
+                <span class="stat-note">{t.assistedLivingLicensed.toLocaleString("en-US")} assisted living (7+)</span>
+              </div>
+              <div class="stat-box">
+                <span class="stat-label">
+                  <CaIcon name="hand-heart" size="xs" />
+                  <span>Medi-Cal ALW</span>
+                </span>
+                <span class="stat-value">{t.alwLicensed.toLocaleString("en-US")}</span>
+                <span class="stat-note">Verified DHCS roster</span>
+              </div>
+              <div class="stat-box">
+                <span class="stat-label">
+                  <CaIcon name="shield-check" size="xs" />
+                  <span>Geocoded</span>
+                </span>
+                <span class="stat-value">{t.geocoded.toLocaleString("en-US")}</span>
+                <span class="stat-note">
+                  {props.summary.lastSuccessfulSyncAt ? props.summary.lastSuccessfulSyncAt.slice(0, 10) : "Daily sync"}
+                </span>
+              </div>
             </div>
           </div>
 
-          <div class="filter-bar-footer">
-            <div class="checkbox-row">
-              <label class="checkbox-label" for="zero_type_a">
-                <input id="zero_type_a" name="zero_type_a" type="checkbox" value="true" checked={Boolean(params.zero_type_a)} />
-                Zero Type A (immediate risk) citations
-              </label>
-              <label class="checkbox-label" for="alw_only">
-                <input id="alw_only" name="alw_only" type="checkbox" value="true" checked={Boolean(params.alw_only)} />
-                Medi-Cal ALW participating only
-              </label>
-            </div>
-            <div class="actions-row">
-              <a class="btn-secondary" href="/">
-                Reset
-              </a>
-              <button class="btn-primary" type="submit">
-                Search Facilities
-              </button>
-            </div>
-          </div>
-        </form>
+          <section class="search-card" aria-label="Search California RCFEs">
+            <form method="get" action="/">
+              <div class="search-grid">
+                <div class="field">
+                  <label for="city">City</label>
+                  <input id="city" name="city" type="text" placeholder="e.g. Rocklin" value={params.city ?? ""} />
+                </div>
+                <div class="field">
+                  <label for="zip">ZIP Code</label>
+                  <input id="zip" name="zip" type="text" placeholder="e.g. 95765" value={params.zip ?? ""} />
+                </div>
+                <div class="field">
+                  <label for="radius_miles">Radius (with City/ZIP)</label>
+                  <select id="radius_miles" name="radius_miles">
+                    <option value="" selected={params.radius_miles === undefined}>
+                      Exact City / ZIP
+                    </option>
+                    <option value="5" selected={params.radius_miles === 5}>
+                      Within 5 miles
+                    </option>
+                    <option value="10" selected={params.radius_miles === 10}>
+                      Within 10 miles
+                    </option>
+                    <option value="25" selected={params.radius_miles === 25}>
+                      Within 25 miles
+                    </option>
+                  </select>
+                </div>
+                <div class="field">
+                  <label for="county">County</label>
+                  <input id="county" name="county" type="text" placeholder="e.g. Placer" value={params.county ?? ""} />
+                </div>
+                <div class="field">
+                  <label for="q">Facility Name / Address</label>
+                  <input id="q" name="q" type="search" placeholder="Name or street" value={params.q ?? ""} />
+                </div>
+                <div class="field">
+                  <label for="max_capacity">Max Bed Capacity</label>
+                  <select id="max_capacity" name="max_capacity">
+                    <option value="" selected={params.max_capacity === undefined}>
+                      Any size
+                    </option>
+                    <option value="6" selected={params.max_capacity === 6}>
+                      Up to 6 beds
+                    </option>
+                    <option value="15" selected={params.max_capacity === 15}>
+                      Up to 15 beds
+                    </option>
+                    <option value="50" selected={params.max_capacity === 50}>
+                      Up to 50 beds
+                    </option>
+                  </select>
+                </div>
+                <div class="field">
+                  <label for="license_status">License Status</label>
+                  <select id="license_status" name="license_status">
+                    <option value="Licensed" selected={params.license_status === "Licensed"}>
+                      Licensed
+                    </option>
+                    <option value="Probation" selected={params.license_status === "Probation"}>
+                      On Probation
+                    </option>
+                    <option value="Pending" selected={params.license_status === "Pending"}>
+                      Pending
+                    </option>
+                    <option value="Closed" selected={params.license_status === "Closed"}>
+                      Closed
+                    </option>
+                    <option value="ALL" selected={params.license_status === "ALL"}>
+                      All Statuses
+                    </option>
+                  </select>
+                </div>
+                <div class="field">
+                  <label for="sort_by">Sort Order</label>
+                  <select id="sort_by" name="sort_by">
+                    <option value="" selected={params.sort_by === undefined}>
+                      Nearest / A–Z
+                    </option>
+                    <option value="cleanest_compliance" selected={params.sort_by === "cleanest_compliance"}>
+                      Cleanest Record
+                    </option>
+                    <option value="capacity_asc" selected={params.sort_by === "capacity_asc"}>
+                      Smallest First
+                    </option>
+                    <option value="capacity_desc" selected={params.sort_by === "capacity_desc"}>
+                      Largest First
+                    </option>
+                    <option value="name" selected={params.sort_by === "name"}>
+                      Name (A–Z)
+                    </option>
+                  </select>
+                </div>
+              </div>
 
-        <div class="presets">
-          <span>Quick searches:</span>
-          <a class="preset-link" rel="nofollow" href="/?city=Rocklin&radius_miles=10&max_capacity=6&zero_type_a=true">
-            Rocklin 10 mi · ≤6 beds · 0 Type A
-          </a>
-          <a class="preset-link" rel="nofollow" href="/?county=Sacramento&alw_only=true">
-            Sacramento · Medi-Cal ALW
-          </a>
-          <a class="preset-link" rel="nofollow" href="/?county=Placer&sort_by=cleanest_compliance">
-            Placer County · Cleanest Compliance
-          </a>
-          <a class="preset-link" rel="nofollow" href="/?license_status=Probation">
-            Statewide Probation Watchlist
-          </a>
-        </div>
-      </section>
+              <div class="filter-bar-footer">
+                <div class="checkbox-row">
+                  <label class="checkbox-label" for="zero_type_a">
+                    <input
+                      id="zero_type_a"
+                      name="zero_type_a"
+                      type="checkbox"
+                      value="true"
+                      checked={Boolean(params.zero_type_a)}
+                    />
+                    Zero Type A (immediate risk) citations
+                  </label>
+                  <label class="checkbox-label" for="alw_only">
+                    <input
+                      id="alw_only"
+                      name="alw_only"
+                      type="checkbox"
+                      value="true"
+                      checked={Boolean(params.alw_only)}
+                    />
+                    Medi-Cal ALW participating only
+                  </label>
+                </div>
+                <div class="actions-row">
+                  <a class="btn-secondary" href="/">
+                    Reset
+                  </a>
+                  <button class="btn-primary" type="submit">
+                    <CaIcon name="search" size="xs" />
+                    <span>Search Facilities</span>
+                  </button>
+                </div>
+              </div>
+            </form>
 
-      {props.validationError ? (
-        <div class="alert-banner alert-banner-warn" role="alert">
-          Invalid search filter: {props.validationError}
-        </div>
-      ) : null}
-
-      <section aria-label="Search results">
-        <div class="results-header">
-          <h2>
-            {page.totalMatching.toLocaleString("en-US")}{" "}
-            {page.totalMatching === 1 ? "Facility" : "Facilities"} Found
-          </h2>
-          <div class="results-meta tabular">
-            {page.searchCenter ? (
-              <span>
-                Centered on {page.searchCenter.label} ({params.radius_miles} mi radius) &middot;{" "}
+            <div class="search-meta-bar">
+              <div class="presets">
+                <span>Quick searches:</span>
+                <a class="preset-link" rel="nofollow" href="/?city=Rocklin&radius_miles=10&max_capacity=6&zero_type_a=true">
+                  Rocklin 10 mi · ≤6 beds · 0 Type A
+                </a>
+                <a class="preset-link" rel="nofollow" href="/?county=Sacramento&alw_only=true">
+                  Sacramento · Medi-Cal ALW
+                </a>
+                <a class="preset-link" rel="nofollow" href="/?county=Placer&sort_by=cleanest_compliance">
+                  Placer County · Cleanest Compliance
+                </a>
+                <a class="preset-link" rel="nofollow" href="/?license_status=Probation">
+                  Statewide Probation Watchlist
+                </a>
+              </div>
+              <span class="source-provenance-note">
+                <CaIcon name="institute" size="xs" />
+                <span>Direct links to official CDSS records on ccld.dss.ca.gov</span>
               </span>
-            ) : null}
-            Showing {page.hits.length === 0 ? 0 : page.offset + 1}–{page.offset + page.hits.length} of{" "}
-            {page.totalMatching.toLocaleString("en-US")}
-          </div>
+            </div>
+          </section>
         </div>
-
-        {page.hits.length === 0 ? (
-          <div class="panel">
-            <p style="margin:0;">
-              No facilities matched your current filters. Try widening the radius, switching status to{" "}
-              <a rel="nofollow" href="/?license_status=ALL">All Statuses</a>, or resetting filters.
-            </p>
-          </div>
-        ) : (
-          <>
-            <NeighborhoodMapPanel
-              hits={page.hits}
-              searchCenter={page.searchCenter}
-              radiusMiles={params.radius_miles}
-              id="search-neighborhood-map"
-            />
-            <div class="facility-list">
-              {page.hits.map((hit) => (
-                <FacilityCard facility={hit.facility} distanceMiles={hit.distanceMiles} />
-              ))}
-            </div>
-          </>
-        )}
-
-        {hasPrev || hasNext ? (
-          <nav class="pagination" aria-label="Results pagination">
-            <div>
-              {hasPrev ? (
-                <a class="btn-secondary" rel="nofollow" href={buildPageUrl(params, prevOffset)}>
-                  &larr; Previous page
-                </a>
-              ) : null}
-            </div>
-            <div>
-              {hasNext ? (
-                <a class="btn-secondary" rel="nofollow" href={buildPageUrl(params, nextOffset)}>
-                  Next page &rarr;
-                </a>
-              ) : null}
-            </div>
-          </nav>
-        ) : null}
       </section>
+
+      <div class="container home-body">
+        {props.validationError ? (
+          <div class="alert-banner alert-banner-warn" role="alert">
+            <CaIcon name="warning-triangle" size="sm" />
+            <span>Invalid search filter: {props.validationError}</span>
+          </div>
+        ) : null}
+
+        <section aria-label="Search results">
+          <div class="results-header">
+            <h2>
+              {page.totalMatching.toLocaleString("en-US")}{" "}
+              {page.totalMatching === 1 ? "Facility" : "Facilities"} Found
+            </h2>
+            <div class="results-meta tabular">
+              {page.searchCenter ? (
+                <span>
+                  Centered on {page.searchCenter.label} ({params.radius_miles} mi radius) &middot;{" "}
+                </span>
+              ) : null}
+              Showing {page.hits.length === 0 ? 0 : page.offset + 1}–{page.offset + page.hits.length} of{" "}
+              {page.totalMatching.toLocaleString("en-US")}
+            </div>
+          </div>
+
+          {page.hits.length === 0 ? (
+            <div class="panel">
+              <p style="margin:0;">
+                No facilities matched your current filters. Try widening the radius, switching status to{" "}
+                <a rel="nofollow" href="/?license_status=ALL">All Statuses</a>, or resetting filters.
+              </p>
+            </div>
+          ) : (
+            <>
+              <NeighborhoodMapPanel
+                hits={page.hits}
+                searchCenter={page.searchCenter}
+                radiusMiles={params.radius_miles}
+                id="search-neighborhood-map"
+              />
+              <div class="facility-list">
+                {page.hits.map((hit) => (
+                  <FacilityCard facility={hit.facility} distanceMiles={hit.distanceMiles} />
+                ))}
+              </div>
+            </>
+          )}
+
+          {hasPrev || hasNext ? (
+            <nav class="pagination" aria-label="Results pagination">
+              <div>
+                {hasPrev ? (
+                  <a class="btn-secondary" rel="nofollow" href={buildPageUrl(params, prevOffset)}>
+                    Previous page
+                  </a>
+                ) : null}
+              </div>
+              <div>
+                {hasNext ? (
+                  <a class="btn-secondary" rel="nofollow" href={buildPageUrl(params, nextOffset)}>
+                    Next page
+                  </a>
+                ) : null}
+              </div>
+            </nav>
+          ) : null}
+        </section>
+
+        {props.showVisualHighlights && props.insights ? (
+          <div class="home-atlas-section">
+            <SmallHomeParadoxChart
+              sizeTiers={props.insights.sizeTiers}
+              totalLicensed={props.insights.totals.licensed}
+              totalBeds={props.insights.totals.licensedBeds}
+              compact
+            />
+          </div>
+        ) : null}
+      </div>
     </>
   );
 }

@@ -1,5 +1,6 @@
 import type { DetailedFacilityProfile, PeerBenchmarkStats } from "@rcfe/db";
 import { countyToSlug } from "../repository.js";
+import { CaIcon } from "./CaIcons.js";
 import { FacilityInspectionTimeline, FacilityPeerBenchmarkCard } from "./FacilityVisuals.js";
 import { formatFacilityTypeShort, StatusBadge } from "./HomePage.js";
 
@@ -34,7 +35,8 @@ export function FacilityPage(props: {
           class={f.license_status === "Pending" ? "alert-banner alert-banner-warn" : "alert-banner"}
           role="alert"
         >
-          {profile.statusWarning}
+          <CaIcon name="warning-triangle" size="sm" />
+          <span>{profile.statusWarning}</span>
         </div>
       ) : null}
 
@@ -54,7 +56,10 @@ export function FacilityPage(props: {
                 <span class="badge badge-neutral tabular">{f.capacity} Licensed Beds</span>
               ) : null}
               {f.accepts_alw_medi_cal ? (
-                <span class="badge badge-alw">Medi-Cal ALW Participating</span>
+                <span class="badge badge-alw">
+                  <CaIcon name="hand-heart" size="xs" />
+                  <span>Medi-Cal ALW Participating</span>
+                </span>
               ) : null}
             </div>
           </div>
@@ -66,7 +71,8 @@ export function FacilityPage(props: {
               rel="noopener noreferrer"
               target="_blank"
             >
-              Official CDSS Record
+              <span>Official CDSS Record</span>
+              <CaIcon name="external-link" size="xs" />
             </a>
             <button
               type="button"
@@ -87,25 +93,25 @@ export function FacilityPage(props: {
           </div>
         </div>
 
-        <div class="stats-strip tabular" style="margin-top:1.25rem;margin-bottom:0;">
-          <div class="stat-box">
+        <div class="dossier-kpi-strip tabular">
+          <div class="dossier-kpi-cell">
             <span class="stat-label">Type A Citations</span>
             <span class={c.type_a_citations > 0 ? "stat-value metric-v-alert" : "stat-value"}>
               {c.type_a_citations}
             </span>
             <span class="stat-note">Immediate safety risk</span>
           </div>
-          <div class="stat-box">
+          <div class="dossier-kpi-cell">
             <span class="stat-label">Type B Citations</span>
             <span class="stat-value">{c.type_b_citations}</span>
             <span class="stat-note">Indirect regulatory risk</span>
           </div>
-          <div class="stat-box">
+          <div class="dossier-kpi-cell">
             <span class="stat-label">Substantiated Complaints</span>
             <span class="stat-value">{c.substantiated_complaints}</span>
             <span class="stat-note">{c3.substantiated_allegations} in trailing 3 yrs</span>
           </div>
-          <div class="stat-box">
+          <div class="dossier-kpi-cell">
             <span class="stat-label">Last CDSS Visit</span>
             <span class="stat-value">{c.last_visit_date ?? "None"}</span>
             <span class="stat-note">{c.total_visits} total visits reported</span>

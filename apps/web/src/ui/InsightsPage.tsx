@@ -1,4 +1,5 @@
 import type { StatewideInsightsSnapshot } from "@rcfe/db";
+import { CaIcon } from "./CaIcons.js";
 import {
   CaliforniaCountyMap,
   SmallHomeParadoxChart,
@@ -41,22 +42,34 @@ export function InsightsPage(props: { insights: StatewideInsightsSnapshot }) {
 
       <section class="stats-strip tabular" aria-label="Statewide key metrics">
         <div class="stat-box">
-          <span class="stat-label">Actively Licensed RCFEs</span>
+          <span class="stat-label">
+            <CaIcon name="file-certificate" size="xs" />
+            <span>Actively Licensed RCFEs</span>
+          </span>
           <span class="stat-value">{t.licensed.toLocaleString("en-US")}</span>
           <span class="stat-note">Across {t.countiesWithLicensed} of 58 counties</span>
         </div>
         <div class="stat-box">
-          <span class="stat-label">Total Licensed Beds</span>
+          <span class="stat-label">
+            <CaIcon name="house" size="xs" />
+            <span>Total Licensed Beds</span>
+          </span>
           <span class="stat-value">{t.licensedBeds.toLocaleString("en-US")}</span>
           <span class="stat-note">Active statewide capacity</span>
         </div>
         <div class="stat-box">
-          <span class="stat-label">Medi-Cal ALW Coverage</span>
+          <span class="stat-label">
+            <CaIcon name="hand-heart" size="xs" />
+            <span>Medi-Cal ALW Coverage</span>
+          </span>
           <span class="stat-value">{t.countiesWithAlw} / 58</span>
           <span class="stat-note">{t.alwLicensed.toLocaleString("en-US")} licensed ALW homes</span>
         </div>
         <div class="stat-box">
-          <span class="stat-label">Zero Type A Citations</span>
+          <span class="stat-label">
+            <CaIcon name="shield-check" size="xs" />
+            <span>Zero Type A Citations</span>
+          </span>
           <span class="stat-value">{zeroAPct}%</span>
           <span class="stat-note">{t.zeroTypeALicensed.toLocaleString("en-US")} licensed homes</span>
         </div>

@@ -49,6 +49,7 @@ import { GuideDetailPage, GuidesIndexPage } from "./ui/GuidesPage.js";
 import { HomePage } from "./ui/HomePage.js";
 import { InsightsPage } from "./ui/InsightsPage.js";
 import { Layout } from "./ui/Layout.js";
+import { CA_FAVICON_SVG } from "./ui/CaIcons.js";
 import { DESIGN_SYSTEM_CSS } from "./ui/styles.js";
 
 function prefersMarkdown(acceptHeader: string | undefined): boolean {
@@ -192,7 +193,7 @@ export function createWebApp(repo: WebRepository, options: CreateWebAppOptions =
     c.header("Permissions-Policy", "camera=(), microphone=(), geolocation=()");
     c.header(
       "Content-Security-Policy",
-      "default-src 'self'; script-src 'self' 'unsafe-inline' https://unpkg.com; style-src 'self' 'unsafe-inline' https://unpkg.com; img-src 'self' data: https://*.basemaps.cartocdn.com; connect-src 'self'; font-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'",
+      "default-src 'self'; script-src 'self' 'unsafe-inline' https://unpkg.com; style-src 'self' 'unsafe-inline' https://unpkg.com https://fonts.googleapis.com; img-src 'self' data: https://*.basemaps.cartocdn.com; connect-src 'self'; font-src 'self' https://fonts.gstatic.com; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'",
     );
     if (c.req.url.startsWith("https://")) {
       c.header("Strict-Transport-Security", "max-age=31536000; includeSubDomains");
@@ -209,9 +210,7 @@ export function createWebApp(repo: WebRepository, options: CreateWebAppOptions =
   app.get("/favicon.ico", (c) => {
     c.header("Content-Type", "image/svg+xml; charset=utf-8");
     c.header("Cache-Control", "public, max-age=604800, s-maxage=604800");
-    return c.body(
-      `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><rect width="32" height="32" rx="6" fill="#0f3d5e"/><path d="M16 7l9 7v11h-6v-6h-6v6H7V14l9-7z" fill="#ffffff"/></svg>`,
-    );
+    return c.body(CA_FAVICON_SVG);
   });
 
   // Health endpoint
@@ -967,7 +966,7 @@ export function createWebApp(repo: WebRepository, options: CreateWebAppOptions =
 
         const html = [
           `<div style="font-family:-apple-system,BlinkMacSystemFont,Segoe UI,Roboto,sans-serif;max-width:600px;color:#1C1917;line-height:1.5;">`,
-          `<h2 style="margin:0 0 8px;color:#0F5132;">New Facility Claim #${result.id}</h2>`,
+          `<h2 style="margin:0 0 8px;color:#046B99;">New Facility Claim #${result.id}</h2>`,
           `<p style="margin:0 0 14px;"><strong>${escapeEmailHtml(f.name)}</strong> (CDSS #${escapeEmailHtml(f.cdss_facility_number)}) &middot; ${escapeEmailHtml(f.license_status)}</p>`,
           `<table style="border-collapse:collapse;width:100%;font-size:14px;margin-bottom:14px;">`,
           `<tr><td style="padding:6px 8px;border:1px solid #E5E2DC;background:#F3F1EC;"><strong>Contact Name</strong></td><td style="padding:6px 8px;border:1px solid #E5E2DC;">${escapeEmailHtml(parsed.data.contact_name)} (${escapeEmailHtml(parsed.data.role)})</td></tr>`,
@@ -979,7 +978,7 @@ export function createWebApp(repo: WebRepository, options: CreateWebAppOptions =
           `<tr><td style="padding:6px 8px;border:1px solid #E5E2DC;background:#F3F1EC;"><strong>Open Beds / Rate</strong></td><td style="padding:6px 8px;border:1px solid #E5E2DC;">${escapeEmailHtml(openBedsLabel)} &middot; ${escapeEmailHtml(rateLabel)}</td></tr>`,
           `<tr><td style="padding:6px 8px;border:1px solid #E5E2DC;background:#F3F1EC;"><strong>Notes</strong></td><td style="padding:6px 8px;border:1px solid #E5E2DC;">${escapeEmailHtml(notesLabel)}</td></tr>`,
           `</table>`,
-          `<p style="margin:0;"><a href="${escapeEmailHtml(dossierUrl)}" style="color:#0F5132;font-weight:600;">View Live Facility Dossier &rarr;</a></p>`,
+          `<p style="margin:0;"><a href="${escapeEmailHtml(dossierUrl)}" style="color:#046B99;font-weight:600;">View Live Facility Dossier &rarr;</a></p>`,
           `</div>`,
         ].join("");
 
@@ -1462,6 +1461,8 @@ export function createWebApp(repo: WebRepository, options: CreateWebAppOptions =
         markdownAlternateUrl={`${baseUrl}/llms.txt`}
         jsonLdBlocks={[buildWebsiteJsonLd(baseUrl), buildDatasetJsonLd(baseUrl, summary)]}
         webMcpContracts={webMcpContracts}
+        fullBleedMain
+        lastSyncedDate={summary.lastSuccessfulSyncAt ? summary.lastSuccessfulSyncAt.slice(0, 10) : undefined}
       >
         <HomePage
           summary={summary}
