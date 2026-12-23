@@ -4,6 +4,7 @@ import { createRcfeMcpServer } from "@rcfe/mcp/server";
 import { normalizeFacilityNumber } from "@rcfe/shared";
 import { Hono, type Context } from "hono";
 import { z } from "zod";
+import { buildAgentCard } from "./agent/agent-card.js";
 import { buildApiCatalog } from "./agent/api-catalog.js";
 import {
   buildCityJsonLd,
@@ -48,6 +49,7 @@ import { FacilityPage } from "./ui/FacilityPage.js";
 import { GuideDetailPage, GuidesIndexPage } from "./ui/GuidesPage.js";
 import { HomePage } from "./ui/HomePage.js";
 import { InsightsPage } from "./ui/InsightsPage.js";
+import { PrivacyPage, SupportPage, TermsPage } from "./ui/LegalPages.js";
 import { Layout } from "./ui/Layout.js";
 import { CA_FAVICON_SVG } from "./ui/CaIcons.js";
 import { DESIGN_SYSTEM_CSS } from "./ui/styles.js";
@@ -75,6 +77,7 @@ export interface CreateWebAppOptions {
   posthogApiKey?: string;
   posthogHost?: string;
   mcpRegistryAuth?: string;
+  openaiAppsChallenge?: string;
   indexNowKey?: string;
   claimWebhookUrl?: string;
   sendClaimEmail?: (notification: ClaimEmailNotification) => Promise<void>;
@@ -181,7 +184,8 @@ export function createWebApp(repo: WebRepository, options: CreateWebAppOptions =
         reqHost !== "localhost" &&
         !reqHost.startsWith("localhost:") &&
         !reqHost.startsWith("127.0.0.1") &&
-        reqUrl.pathname !== "/.well-known/mcp-registry-auth"
+        reqUrl.pathname !== "/.well-known/mcp-registry-auth" &&
+        reqUrl.pathname !== "/.well-known/openai-apps-challenge"
       ) {
         return c.redirect(`${canonicalOrigin}${reqUrl.pathname}${reqUrl.search}`, 301);
       }
@@ -218,7 +222,7 @@ export function createWebApp(repo: WebRepository, options: CreateWebAppOptions =
     c.json({
       status: "ok",
       service: "california-rcfe-web",
-      version: "0.4.1",
+      version: "0.5.0",
       endpoints: {
         web: "/",
         compare: "/compare",
@@ -226,8 +230,12 @@ export function createWebApp(repo: WebRepository, options: CreateWebAppOptions =
         cities: "/cities",
         counties: "/counties",
         guides: "/guides",
+        privacy: "/privacy",
+        terms: "/terms",
+        support: "/support",
         mcp: "/mcp",
         mcp_server_card: "/.well-known/mcp/server-card.json",
+        agent_card: "/.well-known/agent-card.json",
         api_catalog: "/.well-known/api-catalog",
         api: "/api/v1/facilities",
         openapi: "/openapi.json",
@@ -247,6 +255,69 @@ export function createWebApp(repo: WebRepository, options: CreateWebAppOptions =
   };
   app.get("/.well-known/mcp/server-card.json", serveServerCard);
   app.get("/.well-known/mcp.json", serveServerCard);
+
+  // A2A Protocol Agent Card (/.well-known/agent-card.json)
+  const serveAgentCard = (c: Context) => {
+    const baseUrl = resolveBaseUrl(c.req.url, options.baseUrl);
+    c.header("Access-Control-Allow-Origin", "*");
+    c.header("Cache-Control", "public, max-age=3600, s-maxage=86400");
+    return c.json(buildAgentCard(baseUrl));
+  };
+  app.get("/.well-known/agent-card.json", serveAgentCard);
+  app.get("/.well-known/agent.json", serveAgentCard);
+
+  // OpenAI ChatGPT Plugin / Apps Directory domain-ownership verification
+  if (options.openaiAppsChallenge?.trim()) {
+    const challengeToken = options.openaiAppsChallenge.trim();
+    app.get("/.well-known/openai-apps-challenge", (c) => {
+      c.header("Content-Type", "text/plain; charset=utf-8");
+      c.header("Cache-Control", "public, max-age=300, s-maxage=3600");
+      return c.body(challengeToken);
+    });
+  }
+
+  // Required directory policy & support pages (/privacy, /terms, /support)
+  app.get("/privacy", (c) => {
+    const baseUrl = resolveBaseUrl(c.req.url, options.baseUrl);
+    c.header("Cache-Control", "public, max-age=3600, s-maxage=86400");
+    return c.html(
+      <Layout
+        title="Privacy Policy — California RCFE Catalog"
+        description="Privacy policy for California RCFE Catalog: zero family accounts, zero ad tracking, zero lead brokerage, and public California CDSS & DHCS data provenance."
+        canonicalUrl={`${baseUrl}/privacy`}
+      >
+        <PrivacyPage />
+      </Layout>,
+    );
+  });
+
+  app.get("/terms", (c) => {
+    const baseUrl = resolveBaseUrl(c.req.url, options.baseUrl);
+    c.header("Cache-Control", "public, max-age=3600, s-maxage=86400");
+    return c.html(
+      <Layout
+        title="Terms of Use — California RCFE Catalog"
+        description="Terms of use and independent public-utility disclosures for California RCFE Catalog, REST API, and Remote MCP Server."
+        canonicalUrl={`${baseUrl}/terms`}
+      >
+        <TermsPage />
+      </Layout>,
+    );
+  });
+
+  app.get("/support", (c) => {
+    const baseUrl = resolveBaseUrl(c.req.url, options.baseUrl);
+    c.header("Cache-Control", "public, max-age=3600, s-maxage=86400");
+    return c.html(
+      <Layout
+        title="Support & Data Verification — California RCFE Catalog"
+        description="Contact California RCFE Catalog for data corrections, operator listing claims, official CDSS verification help, and ChatGPT/Claude MCP integration details."
+        canonicalUrl={`${baseUrl}/support`}
+      >
+        <SupportPage baseUrl={baseUrl} />
+      </Layout>,
+    );
+  });
 
   // RFC 9727 API Catalog (/.well-known/api-catalog)
   app.get("/.well-known/api-catalog", (c) => {

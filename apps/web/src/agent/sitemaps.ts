@@ -169,6 +169,9 @@ export function renderCoreSitemap(baseUrl: string): string {
     { loc: `${baseUrl}/guides/type-a-vs-type-b-citations`, changefreq: "weekly", priority: "0.85" },
     { loc: `${baseUrl}/guides/medi-cal-assisted-living-waiver-alw`, changefreq: "weekly", priority: "0.85" },
     { loc: `${baseUrl}/guides/board-and-care-vs-assisted-living-california`, changefreq: "weekly", priority: "0.85" },
+    { loc: `${baseUrl}/support`, changefreq: "monthly", priority: "0.5" },
+    { loc: `${baseUrl}/privacy`, changefreq: "monthly", priority: "0.4" },
+    { loc: `${baseUrl}/terms`, changefreq: "monthly", priority: "0.4" },
   ];
 
   const body = urls

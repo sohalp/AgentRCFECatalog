@@ -256,7 +256,15 @@ export function HomePage(props: {
           </div>
 
           <section class="search-card" aria-label="Search California RCFEs">
-            <form method="get" action="/">
+            <form
+              method="get"
+              action="/"
+              {...({
+                toolname: "search_california_rcfes",
+                tooldescription:
+                  "Search California Residential Care Facilities for the Elderly (RCFEs), assisted living, and 1-6 bed board-and-care homes by city, ZIP, radius, county, license status, Medi-Cal ALW, and Title 22 citations.",
+              } as Record<string, string>)}
+            >
               <div class="search-grid">
                 <div class="field">
                   <label for="city">City</label>

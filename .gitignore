@@ -10,5 +10,5 @@ coverage/
 .neon
 /.secrets/
 HANDOFF.md
-.impeccable/review/
-.impeccable/config.local.json
+**/.impeccable/review/
+**/.impeccable/config.local.json

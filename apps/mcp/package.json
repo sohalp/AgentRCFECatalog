@@ -18,7 +18,8 @@
     }
   },
   "scripts": {
-    "build": "tsc -p tsconfig.json",
+    "build:ui": "node scripts/build-mcp-app.mjs",
+    "build": "node scripts/build-mcp-app.mjs && tsc -p tsconfig.json",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "stdio": "tsx src/stdio.ts",
     "http": "tsx src/http.ts",
@@ -30,5 +31,8 @@
     "@rcfe/shared": "*",
     "dotenv": "^16.4.7",
     "zod": "^3.24.1"
+  },
+  "devDependencies": {
+    "@modelcontextprotocol/ext-apps": "^1.7.5"
   }
 }

@@ -9,9 +9,9 @@ export function buildMcpServerCard(baseUrl: string): Record<string, unknown> {
     $schema: "https://static.modelcontextprotocol.io/schemas/v1/server-card.schema.json",
     name: "com.californiaresidentialcarefacility/california-rcfe-catalog",
     title: "California RCFE Catalog",
-    version: "0.4.1",
+    version: "0.5.0",
     description:
-      "Public, deterministic Model Context Protocol server covering all 13,364+ California Residential Care Facilities for the Elderly (RCFEs) with daily CDSS licensing records, Title 22 Type A/B citations, PostGIS radius search, and DHCS Medi-Cal Assisted Living Waiver (ALW) eligibility.",
+      "Public, deterministic Model Context Protocol server covering all 13,380+ California Residential Care Facilities for the Elderly (RCFEs) with daily CDSS licensing records, Title 22 Type A/B citations, PostGIS radius search, DHCS Medi-Cal Assisted Living Waiver (ALW) eligibility, and interactive MCP Apps UI widgets.",
     websiteUrl: cleanBase,
     repository: {
       type: "git",
@@ -27,9 +27,14 @@ export function buildMcpServerCard(baseUrl: string): Record<string, unknown> {
     _meta: {
       "com.californiaresidentialcarefacility/discovery": {
         apiCatalog: `${cleanBase}/.well-known/api-catalog`,
+        agentCard: `${cleanBase}/.well-known/agent-card.json`,
         llmsTxt: `${cleanBase}/llms.txt`,
         openApi: `${cleanBase}/openapi.json`,
         sitemap: `${cleanBase}/sitemap.xml`,
+        privacyPolicyUrl: `${cleanBase}/privacy`,
+        termsOfServiceUrl: `${cleanBase}/terms`,
+        supportUrl: `${cleanBase}/support`,
+        mcpAppsUi: true,
         authentication: "none (public read-only California state data)",
       },
     },

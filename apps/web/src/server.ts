@@ -19,6 +19,7 @@ const app = createWebApp(repo, {
   baseUrl: process.env.PUBLIC_BASE_URL,
   posthogApiKey: process.env.POSTHOG_API_KEY,
   posthogHost: process.env.POSTHOG_HOST,
+  openaiAppsChallenge: process.env.OPENAI_APPS_CHALLENGE,
 });
 
 const server = serve({

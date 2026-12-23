@@ -180,10 +180,21 @@ describe("@rcfe/mcp protocol integration", () => {
       "search_rcfes",
     ]);
     for (const tool of tools.tools) {
+      expect(tool.title).toBeTruthy();
       expect(tool.annotations?.readOnlyHint).toBe(true);
+      expect(tool.annotations?.destructiveHint).toBe(false);
     }
 
-    // Valid search with city + radius_miles
+    // MCP Apps Interactive UI linkage on interactive tools
+    for (const interactiveName of ["search_rcfes", "get_facility_profile", "compare_rcfes"]) {
+      const t = tools.tools.find((item) => item.name === interactiveName) as
+        | { _meta?: { ui?: { resourceUri?: string }; "ui/resourceUri"?: string } }
+        | undefined;
+      expect(t?._meta?.ui?.resourceUri).toBe("ui://rcfe/catalog-app.html");
+      expect(t?._meta?.["ui/resourceUri"]).toBe("ui://rcfe/catalog-app.html");
+    }
+
+    // Valid search with city + radius_miles returns both text content and structuredContent
     const res = await client.callTool({
       name: "search_rcfes",
       arguments: { city: "Rocklin", radius_miles: 10, zero_type_a: true },
@@ -194,6 +205,8 @@ describe("@rcfe/mcp protocol integration", () => {
     expect(parsed.search_center.resolvedFrom).toBe("city_centroid");
     expect(parsed.results[0].canonical_url).toBe("https://californiaresidentialcarefacility.com/facility/312700311");
     expect(parsed.results[0].markdown_url).toBe("https://californiaresidentialcarefacility.com/facility/312700311.md");
+    expect((res.structuredContent as Record<string, unknown>)?.["kind"]).toBe("search_rcfes");
+    expect((res.structuredContent as Record<string, unknown>)?.["total_matching"]).toBe(2);
 
     // ALW filter enforces can_route_paid_leads === false
     const alwRes = await client.callTool({
@@ -243,6 +256,10 @@ describe("@rcfe/mcp protocol integration", () => {
     const cmpData = JSON.parse(getFirstTextContent(cmpRes));
     expect(cmpData.comparison_matrix).toHaveLength(2);
     expect(cmpData.missing_ids).toEqual(["999999999"]);
+    expect(cmpData.share_compare_url).toBe(
+      "https://californiaresidentialcarefacility.com/compare?ids=312700311,347000111",
+    );
+    expect((cmpRes.structuredContent as Record<string, unknown>)?.["kind"]).toBe("compare_rcfes");
 
     const statsRes = await client.callTool({
       name: "get_california_rcfe_stats",
@@ -251,6 +268,14 @@ describe("@rcfe/mcp protocol integration", () => {
     const statsData = JSON.parse(getFirstTextContent(statsRes));
     expect(statsData.scope).toBe("PLACER COUNTY, CA");
     expect(statsData.totals.geocoded_facilities).toBe(13034);
+
+    // MCP Apps Interactive UI resource (SEP-1865: ChatGPT, Claude, Antigravity)
+    const appUi = await client.readResource({ uri: "ui://rcfe/catalog-app.html" });
+    const appContent = appUi.contents[0] as { mimeType?: string; text?: string };
+    expect(appContent.mimeType).toBe("text/html;profile=mcp-app");
+    expect(appContent.text).toContain("<!doctype html>");
+    expect(appContent.text).toContain('<div id="app"></div>');
+    expect(appContent.text).toContain("California RCFE Catalog");
 
     const guide = await client.readResource({ uri: "rcfe://guides/california-regulations" });
     expect((guide.contents[0] as { text: string }).text).toContain("H&S Code § 1569.47");

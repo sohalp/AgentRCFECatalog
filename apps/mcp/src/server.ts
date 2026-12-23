@@ -7,10 +7,23 @@ import {
 import { z } from "zod";
 import { CALIFORNIA_RCFE_REGULATIONS_GUIDE } from "./guide.js";
 import type { RcfeRepository } from "./repository.js";
+import {
+  RCFE_MCP_APP_HTML,
+  RCFE_MCP_APP_MIME_TYPE,
+  RCFE_MCP_APP_URI,
+} from "./ui/generated-app-html.js";
 
 export const MCP_SERVER_NAME = "california-rcfe-catalog";
-export const MCP_SERVER_VERSION = "0.4.1";
+export const MCP_SERVER_VERSION = "0.5.0";
 export const DEFAULT_PUBLIC_BASE_URL = "https://californiaresidentialcarefacility.com";
+
+const MCP_APP_TOOL_META: Record<string, unknown> = {
+  ui: {
+    resourceUri: RCFE_MCP_APP_URI,
+    visibility: ["model", "app"],
+  },
+  "ui/resourceUri": RCFE_MCP_APP_URI,
+};
 
 export interface CreateRcfeMcpServerOptions {
   publicBaseUrl?: string;
@@ -125,14 +138,21 @@ export function createRcfeMcpServer(
   });
 
   // Tool 1: Multi-constraint California RCFE search
-  server.tool(
+  server.registerTool(
     "search_rcfes",
-    "Search California Residential Care Facilities for the Elderly (RCFEs) using live CDSS licensing, Title 22 citations, DHCS Medi-Cal ALW status, and PostGIS geospatial radius filters. Always cite both canonical_url (interactive compliance dossier) and provenance.source_url (CDSS state record) when recommending facilities.",
-    SearchRcfesInputSchema,
     {
-      readOnlyHint: true,
-      idempotentHint: true,
-      openWorldHint: false,
+      title: "Search California Senior Care Homes (RCFEs)",
+      description:
+        "Use this when the user wants to find, filter, or check California senior care homes, assisted living facilities, small board-and-care homes (1–6 beds), memory care, CCRCs, or Medi-Cal Assisted Living Waiver (ALW) homes by city, county, ZIP code, radius, bed capacity, license status, or Title 22 citation history. Queries live CDSS Community Care Licensing and DHCS ALW records and returns canonical_url (interactive compliance dossier) and provenance.source_url (official CDSS record) for every match.",
+      inputSchema: SearchRcfesInputSchema,
+      annotations: {
+        title: "Search California Senior Care Homes (RCFEs)",
+        readOnlyHint: true,
+        destructiveHint: false,
+        idempotentHint: true,
+        openWorldHint: false,
+      },
+      _meta: MCP_APP_TOOL_META,
     },
     async (args) => {
       if ((args.lat !== undefined) !== (args.lng !== undefined)) {
@@ -179,6 +199,7 @@ export function createRcfeMcpServer(
       });
 
       const payload = {
+        kind: "search_rcfes" as const,
         total_matching: page.totalMatching,
         returned: page.hits.length,
         limit: page.limit,
@@ -199,19 +220,27 @@ export function createRcfeMcpServer(
             text: JSON.stringify(payload, null, 2),
           },
         ],
+        structuredContent: payload,
       };
     },
   );
 
   // Tool 2: Full single-facility profile + inspection/complaint history
-  server.tool(
+  server.registerTool(
     "get_facility_profile",
-    "Retrieve the complete California CDSS profile, deterministic Title 22 plain-English citation notes, dated inspection visits, complaint breakdown, Medi-Cal ALW status, and regulatory warnings for a specific 9-digit CDSS Facility Number (works for Licensed, Probation, Pending, and Closed facilities).",
-    GetFacilityProfileInputSchema,
     {
-      readOnlyHint: true,
-      idempotentHint: true,
-      openWorldHint: false,
+      title: "Inspect California RCFE Compliance Dossier",
+      description:
+        "Use this when the user asks for the license status, probation or closure warnings, Title 22 Type A/B citations, plain-English citation explanations, dated CDSS inspection visits, complaint breakdown, or Medi-Cal ALW status of a specific California RCFE by its 9-digit CDSS Facility Number (works for Licensed, Probation, Pending, and Closed facilities).",
+      inputSchema: GetFacilityProfileInputSchema,
+      annotations: {
+        title: "Inspect California RCFE Compliance Dossier",
+        readOnlyHint: true,
+        destructiveHint: false,
+        idempotentHint: true,
+        openWorldHint: false,
+      },
+      _meta: MCP_APP_TOOL_META,
     },
     async ({ cdss_facility_number }) => {
       const normalizedId = normalizeFacilityNumber(cdss_facility_number);
@@ -238,6 +267,7 @@ export function createRcfeMcpServer(
       }
 
       const payload = {
+        kind: "get_facility_profile" as const,
         canonical_url: `${publicBaseUrl}/facility/${profile.facility.cdss_facility_number}`,
         markdown_url: `${publicBaseUrl}/facility/${profile.facility.cdss_facility_number}.md`,
         status_warning: profile.statusWarning,
@@ -253,19 +283,27 @@ export function createRcfeMcpServer(
             text: JSON.stringify(payload, null, 2),
           },
         ],
+        structuredContent: payload,
       };
     },
   );
 
   // Tool 3: Deterministic side-by-side comparison of 2-5 facilities
-  server.tool(
+  server.registerTool(
     "compare_rcfes",
-    "Compare 2 to 5 California RCFEs side by side on license status, bed capacity, Medi-Cal ALW eligibility, Type A/B citations, substantiated complaints, last inspection date, and Title 22 plain-English notes.",
-    CompareRcfesInputSchema,
     {
-      readOnlyHint: true,
-      idempotentHint: true,
-      openWorldHint: false,
+      title: "Compare California RCFEs Side by Side",
+      description:
+        "Use this when the user wants a side-by-side comparison of 2 to 5 California RCFEs (by 9-digit CDSS Facility Numbers) across license status, bed capacity, Medi-Cal ALW eligibility, Type A/B citations, substantiated complaints, last inspection date, and plain-English Title 22 notes.",
+      inputSchema: CompareRcfesInputSchema,
+      annotations: {
+        title: "Compare California RCFEs Side by Side",
+        readOnlyHint: true,
+        destructiveHint: false,
+        idempotentHint: true,
+        openWorldHint: false,
+      },
+      _meta: MCP_APP_TOOL_META,
     },
     async ({ cdss_facility_numbers }) => {
       const comparison = await repo.compareFacilities(cdss_facility_numbers);
@@ -288,9 +326,17 @@ export function createRcfeMcpServer(
         source_url: f.provenance.source_url,
       }));
 
+      const matchedIds = comparison.facilities.map((f) => f.cdss_facility_number);
+      const shareCompareUrl =
+        matchedIds.length > 0
+          ? `${publicBaseUrl}/compare?ids=${matchedIds.join(",")}`
+          : `${publicBaseUrl}/compare`;
+
       const payload = {
+        kind: "compare_rcfes" as const,
         requested_ids: comparison.requestedIds,
         missing_ids: comparison.missingIds,
+        share_compare_url: shareCompareUrl,
         comparison_matrix: summaryRows,
         full_profiles: comparison.facilities,
       };
@@ -302,23 +348,31 @@ export function createRcfeMcpServer(
             text: JSON.stringify(payload, null, 2),
           },
         ],
+        structuredContent: payload,
       };
     },
   );
 
   // Tool 4: Statewide or county-level RCFE catalog stats & freshness
-  server.tool(
+  server.registerTool(
     "get_california_rcfe_stats",
-    "Return live California RCFE catalog totals (statewide or filtered to a specific county), including Licensed vs. Probation/Pending/Closed counts, 6-bed small board-and-care vs. assisted living breakdown, Medi-Cal ALW count, and last CDSS sync timestamp.",
-    GetStatsInputSchema,
     {
-      readOnlyHint: true,
-      idempotentHint: true,
-      openWorldHint: false,
+      title: "Get California RCFE Statewide or County Stats",
+      description:
+        "Use this when the user asks for statewide or county-level California RCFE catalog statistics, including Licensed vs. Probation/Pending/Closed counts, small 1–6 bed board-and-care vs. assisted living breakdowns, Medi-Cal ALW participant counts, and the latest CDSS sync timestamp.",
+      inputSchema: GetStatsInputSchema,
+      annotations: {
+        title: "Get California RCFE Statewide or County Stats",
+        readOnlyHint: true,
+        destructiveHint: false,
+        idempotentHint: true,
+        openWorldHint: false,
+      },
     },
     async ({ county }) => {
       const summary = await repo.getCountyCatalogSummary(county);
       const payload = {
+        kind: "get_california_rcfe_stats" as const,
         scope: summary.scopeCounty ? `${summary.scopeCounty} COUNTY, CA` : "STATEWIDE CALIFORNIA",
         last_cdss_sync_at: summary.lastSuccessfulSyncAt,
         totals: {
@@ -343,8 +397,40 @@ export function createRcfeMcpServer(
             text: JSON.stringify(payload, null, 2),
           },
         ],
+        structuredContent: payload,
       };
     },
+  );
+
+  // Resource 0: Cross-platform MCP Apps Interactive UI (SEP-1865: ChatGPT, Claude, Antigravity)
+  server.registerResource(
+    "california-rcfe-catalog-app",
+    RCFE_MCP_APP_URI,
+    {
+      title: "California RCFE Catalog Interactive App",
+      description:
+        "Self-contained California State Style Guide (Oceanside) interactive widget for filtering search results, inspecting Title 22 compliance dossiers, and comparing California RCFEs side by side.",
+      mimeType: RCFE_MCP_APP_MIME_TYPE,
+      _meta: {
+        ui: {
+          prefersBorder: false,
+        },
+      },
+    },
+    async (uri) => ({
+      contents: [
+        {
+          uri: uri.href,
+          mimeType: RCFE_MCP_APP_MIME_TYPE,
+          text: RCFE_MCP_APP_HTML,
+          _meta: {
+            ui: {
+              prefersBorder: false,
+            },
+          },
+        },
+      ],
+    }),
   );
 
   // Resource 1: California RCFE regulatory guide

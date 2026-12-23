@@ -1229,4 +1229,107 @@ describe("@rcfe/web SSR, Agent Mirrors, OpenAPI 3.1 & Anti-Slop Contracts", () =
     });
     expect(rlRes.status).toBe(429);
   });
+
+  it("serves ChatGPT/Claude directory prerequisites (/privacy, /terms, /support, OpenAI challenge, A2A agent card, OG tags, declarative WebMCP, and MCP Apps UI)", async () => {
+    const dirApp = createWebApp(createFakeWebRepo(), {
+      baseUrl: "https://californiaresidentialcarefacility.com",
+      openaiAppsChallenge: "openai-challenge-token-abc123",
+    });
+
+    // 1. Public legal & support pages (required by OpenAI & Anthropic app directories)
+    for (const [path, heading] of [
+      ["/privacy", "Privacy Policy"],
+      ["/terms", "Terms of Use"],
+      ["/support", "Support"],
+    ] as const) {
+      const res = await dirApp.request(`https://californiaresidentialcarefacility.com${path}`);
+      expect(res.status).toBe(200);
+      const html = await res.text();
+      expect((html.match(/<h1[\s>]/g) ?? []).length).toBe(1);
+      expect(html).toContain(heading);
+      expect(html).toContain('<meta property="og:title"');
+      expect(html).toContain('<meta name="twitter:card" content="summary"');
+    }
+
+    // 2. Core sitemap & homepage footer link to /privacy, /terms, /support + declarative WebMCP form
+    const [coreSm, homeHtml] = await Promise.all([
+      (await dirApp.request("https://californiaresidentialcarefacility.com/sitemaps/core.xml")).text(),
+      (await dirApp.request("https://californiaresidentialcarefacility.com/")).text(),
+    ]);
+    expect(coreSm).toContain("/privacy</loc>");
+    expect(coreSm).toContain("/terms</loc>");
+    expect(coreSm).toContain("/support</loc>");
+    expect(homeHtml).toContain('href="/privacy"');
+    expect(homeHtml).toContain('href="/terms"');
+    expect(homeHtml).toContain('href="/support"');
+    expect(homeHtml).toContain('toolname="search_california_rcfes"');
+
+    // 3. OpenAI Apps domain verification challenge
+    const chalRes = await dirApp.request(
+      "https://californiaresidentialcarefacility.com/.well-known/openai-apps-challenge",
+    );
+    expect(chalRes.status).toBe(200);
+    expect(chalRes.headers.get("content-type")).toContain("text/plain");
+    expect(await chalRes.text()).toBe("openai-challenge-token-abc123");
+
+    // 4. A2A Agent Card at both /.well-known/agent-card.json and /.well-known/agent.json
+    for (const a2aPath of ["/.well-known/agent-card.json", "/.well-known/agent.json"]) {
+      const a2aRes = await dirApp.request(`https://californiaresidentialcarefacility.com${a2aPath}`);
+      expect(a2aRes.status).toBe(200);
+      expect(a2aRes.headers.get("access-control-allow-origin")).toBe("*");
+      const card = (await a2aRes.json()) as {
+        name: string;
+        version: string;
+        url: string;
+        skills: Array<{ id: string }>;
+        links: { mcpEndpoint: string; privacyPolicy: string };
+      };
+      expect(card.name).toBe("California RCFE Catalog");
+      expect(card.version).toBe("0.5.0");
+      expect(card.url).toBe("https://californiaresidentialcarefacility.com/mcp");
+      expect(card.skills.map((s) => s.id)).toEqual([
+        "search_rcfes",
+        "get_facility_profile",
+        "compare_rcfes",
+        "get_california_rcfe_stats",
+      ]);
+      expect(card.links.mcpEndpoint).toBe("https://californiaresidentialcarefacility.com/mcp");
+      expect(card.links.privacyPolicy).toBe("https://californiaresidentialcarefacility.com/privacy");
+    }
+
+    // 5. MCP Server Card exposes privacy/terms/support/agentCard/mcpAppsUi
+    const mcpCardRes = await dirApp.request(
+      "https://californiaresidentialcarefacility.com/.well-known/mcp/server-card.json",
+    );
+    const mcpCard = (await mcpCardRes.json()) as {
+      version: string;
+      _meta: Record<string, Record<string, unknown>>;
+    };
+    const discovery = mcpCard._meta["com.californiaresidentialcarefacility/discovery"]!;
+    expect(mcpCard.version).toBe("0.5.0");
+    expect(discovery["agentCard"]).toBe("https://californiaresidentialcarefacility.com/.well-known/agent-card.json");
+    expect(discovery["privacyPolicyUrl"]).toBe("https://californiaresidentialcarefacility.com/privacy");
+    expect(discovery["termsOfServiceUrl"]).toBe("https://californiaresidentialcarefacility.com/terms");
+    expect(discovery["supportUrl"]).toBe("https://californiaresidentialcarefacility.com/support");
+    expect(discovery["mcpAppsUi"]).toBe(true);
+
+    // 6. Live POST /mcp advertises MCP Apps UI resource and serves ui://rcfe/catalog-app.html
+    const uiRes = await dirApp.request("https://californiaresidentialcarefacility.com/mcp", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Accept: "application/json, text/event-stream",
+      },
+      body: JSON.stringify({
+        jsonrpc: "2.0",
+        id: 2,
+        method: "resources/read",
+        params: { uri: "ui://rcfe/catalog-app.html" },
+      }),
+    });
+    expect(uiRes.status).toBe(200);
+    const uiBody = await uiRes.text();
+    expect(uiBody).toContain("text/html;profile=mcp-app");
+    expect(uiBody).toContain("California RCFE Catalog");
+  });
 });

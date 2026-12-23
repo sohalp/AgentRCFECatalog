@@ -57,6 +57,14 @@ export function Layout(props: PropsWithChildren<LayoutProps>) {
         <meta name="viewport" content="width=device-width, initial-scale=1" />
         <title>{props.title}</title>
         <meta name="description" content={props.description} />
+        <meta property="og:type" content="website" />
+        <meta property="og:site_name" content="California RCFE Catalog" />
+        <meta property="og:title" content={props.title} />
+        <meta property="og:description" content={props.description} />
+        <meta property="og:url" content={props.canonicalUrl} />
+        <meta name="twitter:card" content="summary" />
+        <meta name="twitter:title" content={props.title} />
+        <meta name="twitter:description" content={props.description} />
         {props.robotsMeta ? <meta name="robots" content={props.robotsMeta} /> : null}
         <link rel="canonical" href={props.canonicalUrl} />
         {props.markdownAlternateUrl ? (
@@ -158,10 +166,14 @@ export function Layout(props: PropsWithChildren<LayoutProps>) {
                 <a href="/cities">Cities</a>
                 <a href="/counties">Counties</a>
                 <a href="/guides">Guides</a>
+                <a href="/support">Support</a>
+                <a href="/privacy">Privacy</a>
+                <a href="/terms">Terms</a>
               </div>
               <div class="footer-links-row footer-links-agent">
                 <a href="/llms.txt">llms.txt</a>
                 <a href="/.well-known/mcp/server-card.json">MCP Card</a>
+                <a href="/.well-known/agent-card.json">Agent Card</a>
                 <a href="https://glama.ai/mcp/connectors/com.californiaresidentialcarefacility/california-rcfe-catalog">
                   Glama Connector
                 </a>

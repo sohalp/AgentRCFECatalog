@@ -22,6 +22,7 @@ export interface WorkerEnv {
   POSTHOG_API_KEY?: string;
   POSTHOG_HOST?: string;
   MCP_REGISTRY_AUTH_PUBLIC_KEY?: string;
+  OPENAI_APPS_CHALLENGE?: string;
   INDEXNOW_KEY?: string;
   CLAIM_WEBHOOK_URL?: string;
   CLAIM_NOTIFY_EMAIL?: string;
@@ -48,6 +49,7 @@ function getOrCreateWorkerApp(env: WorkerEnv): Hono {
     env.POSTHOG_API_KEY ?? "",
     env.POSTHOG_HOST ?? "",
     env.MCP_REGISTRY_AUTH_PUBLIC_KEY ?? "",
+    env.OPENAI_APPS_CHALLENGE ?? "",
     env.INDEXNOW_KEY ?? "",
     env.CLAIM_WEBHOOK_URL ?? "",
     env.CLAIM_NOTIFY_EMAIL ?? "",
@@ -67,6 +69,7 @@ function getOrCreateWorkerApp(env: WorkerEnv): Hono {
     posthogApiKey: env.POSTHOG_API_KEY,
     posthogHost: env.POSTHOG_HOST,
     mcpRegistryAuth: env.MCP_REGISTRY_AUTH_PUBLIC_KEY,
+    openaiAppsChallenge: env.OPENAI_APPS_CHALLENGE,
     indexNowKey: env.INDEXNOW_KEY,
     claimWebhookUrl: env.CLAIM_WEBHOOK_URL,
     sendClaimEmail:
