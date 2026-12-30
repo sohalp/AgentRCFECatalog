@@ -661,6 +661,10 @@ export function createWebApp(repo: WebRepository, options: CreateWebAppOptions =
     return c.json({
       status_warning: profile.statusWarning,
       facility: profile.facility,
+      compliance_signals: profile.complianceSignals ?? null,
+      repeat_citations: profile.repeatCitations ?? [],
+      operator_portfolio: profile.operatorPortfolio ?? null,
+      nearest_hospitals: profile.nearestHospitals ?? [],
       recent_inspections: profile.recentInspections,
       recent_complaints: profile.recentComplaints,
     });
@@ -741,6 +745,7 @@ export function createWebApp(repo: WebRepository, options: CreateWebAppOptions =
       totals: {
         total_facilities: summary.totals.totalFacilities,
         licensed: summary.totals.licensed,
+        licensed_beds: summary.totals.licensedBeds ?? null,
         probation: summary.totals.probation,
         pending: summary.totals.pending,
         closed: summary.totals.closed,
@@ -751,6 +756,19 @@ export function createWebApp(repo: WebRepository, options: CreateWebAppOptions =
         alw_participants_licensed: summary.totals.alwLicensed,
         geocoded_facilities: summary.totals.geocoded,
       },
+      demographics: summary.demographics
+        ? {
+            pop_vintage_year: summary.demographics.popVintageYear,
+            income_vintage_year: summary.demographics.incomeVintageYear,
+            total_population: summary.demographics.totalPopulation,
+            pop_65_plus: summary.demographics.pop65Plus,
+            pop_75_plus: summary.demographics.pop75Plus,
+            pop_85_plus: summary.demographics.pop85Plus,
+            median_household_income: summary.demographics.medianHouseholdIncome,
+            beds_per_1k_seniors_75_plus: summary.demographics.bedsPer1kSeniors75Plus,
+            senior_75_plus_share_pct: summary.demographics.senior75PlusSharePct,
+          }
+        : null,
     });
   });
 

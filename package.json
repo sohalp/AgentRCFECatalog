@@ -23,6 +23,7 @@
     "sync": "npm --workspace @rcfe/pipeline run cli -- sync",
     "sync:cdss": "npm --workspace @rcfe/pipeline run cli -- sync-cdss",
     "sync:dhcs": "npm --workspace @rcfe/pipeline run cli -- sync-dhcs",
+    "sync:enrich": "npm --workspace @rcfe/pipeline run cli -- sync-enrich",
     "geocode": "npm --workspace @rcfe/pipeline run cli -- geocode",
     "query": "npm --workspace @rcfe/pipeline run cli -- query",
     "indexnow:submit": "npm --workspace @rcfe/pipeline run indexnow:submit --",

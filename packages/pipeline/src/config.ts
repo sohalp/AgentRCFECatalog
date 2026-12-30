@@ -17,6 +17,15 @@ const DEFAULT_DHCS_ALW_URL =
 const DEFAULT_CENSUS_URL =
   "https://geocoding.geo.census.gov/geocoder/geographies/addressbatch";
 
+const DEFAULT_HCAI_PACKAGE_API_URL =
+  "https://data.chhs.ca.gov/api/3/action/package_show?id=licensed-healthcare-facility-listing";
+
+const DEFAULT_CENSUS_POPEST_URL =
+  "https://www2.census.gov/programs-surveys/popest/datasets/2020-2025/counties/asrh/cc-est2025-agesex-06.csv";
+
+const DEFAULT_CENSUS_SAIPE_URL =
+  "https://www2.census.gov/programs-surveys/saipe/datasets/2024/2024-state-and-county/est24all.txt";
+
 const EnvSchema = z.object({
   DATABASE_URL: z
     .string()
@@ -25,6 +34,15 @@ const EnvSchema = z.object({
   CDSS_CSV_URL: z.string().url().default(DEFAULT_CDSS_URL),
   DHCS_ALW_CSV_URL: z.string().url().default(DEFAULT_DHCS_ALW_URL),
   CENSUS_GEOCODER_URL: z.string().url().default(DEFAULT_CENSUS_URL),
+  HCAI_PACKAGE_API_URL: z.string().url().default(DEFAULT_HCAI_PACKAGE_API_URL),
+  HCAI_FACILITIES_CSV_URL: z
+    .string()
+    .optional()
+    .transform((v) => (v && v.trim().length > 0 ? v.trim() : undefined)),
+  CENSUS_POPEST_URL: z.string().url().default(DEFAULT_CENSUS_POPEST_URL),
+  CENSUS_POPEST_YEAR: z.coerce.number().int().min(2020).max(2035).default(2025),
+  CENSUS_SAIPE_URL: z.string().url().default(DEFAULT_CENSUS_SAIPE_URL),
+  CENSUS_SAIPE_YEAR: z.coerce.number().int().min(2020).max(2035).default(2024),
   GEOCODE_COUNTIES: z.string().default("SACRAMENTO,PLACER"),
   DATA_CACHE_DIR: z.string().default("./data/cache"),
   USE_LOCAL_CACHE: z

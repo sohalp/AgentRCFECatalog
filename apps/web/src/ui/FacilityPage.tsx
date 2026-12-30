@@ -128,6 +128,61 @@ export function FacilityPage(props: {
           {benchmark ? <FacilityPeerBenchmarkCard profile={profile} benchmark={benchmark} /> : null}
           <FacilityInspectionTimeline profile={profile} />
 
+          {profile.complianceSignals || (profile.repeatCitations && profile.repeatCitations.length > 0) ? (
+            <section class="panel" aria-labelledby="signals-heading">
+              <h2 id="signals-heading">Compliance &amp; Inspection Signals</h2>
+              {profile.complianceSignals ? (
+                <dl class="kv-list tabular" style="margin-bottom:0.85rem;">
+                  <dt>Complaint Substantiation</dt>
+                  <dd>
+                    {profile.complianceSignals.complaintSubstantiationRatePct !== null
+                      ? `${profile.complianceSignals.complaintSubstantiationRatePct}% (${profile.complianceSignals.substantiatedAllegations} of ${profile.complianceSignals.totalAllegations} allegations)`
+                      : "No complaint allegations recorded"}
+                  </dd>
+                  <dt>Inspection Freshness</dt>
+                  <dd>
+                    {profile.complianceSignals.daysSinceLastVisit !== null
+                      ? `${profile.complianceSignals.daysSinceLastVisit.toLocaleString("en-US")} days since last CDSS visit (${
+                          profile.complianceSignals.inspectionFreshness === "recent"
+                            ? "Visited within 12 months"
+                            : profile.complianceSignals.inspectionFreshness === "moderate"
+                              ? "1–2 years ago"
+                              : "Over 2 years since last visit"
+                        })`
+                      : "No visit date recorded"}
+                  </dd>
+                  <dt>Administrator Changes (12m)</dt>
+                  <dd>
+                    {profile.complianceSignals.administratorChanges12m > 0
+                      ? `${profile.complianceSignals.administratorChanges12m} recorded in trailing 12 months`
+                      : "0 recorded in catalog tracking window"}
+                  </dd>
+                </dl>
+              ) : null}
+              {profile.repeatCitations && profile.repeatCitations.length > 0 ? (
+                <div>
+                  <h3 style="font-size:0.95rem;margin:0.5rem 0 0.4rem;">
+                    Repeat Title 22 Citations ({profile.repeatCitations.length})
+                  </h3>
+                  <p style="margin:0 0 0.5rem;font-size:0.85rem;color:var(--ink-secondary);">
+                    Statute sections cited two or more times for this facility in the current CDSS transparency window:
+                  </p>
+                  <ul class="citation-list">
+                    {profile.repeatCitations.map((rc) => (
+                      <li>
+                        <strong>
+                          {rc.authority} § {rc.baseSection}
+                        </strong>{" "}
+                        ({rc.count}&times;) — {rc.title}
+                        {rc.latestPocDate ? ` · Latest POC ${rc.latestPocDate}` : ""}
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              ) : null}
+            </section>
+          ) : null}
+
           <section class="panel" aria-labelledby="citations-heading">
             <h2 id="citations-heading">Deterministic Title 22 &amp; H&amp;S Code Citation Notes</h2>
             <p style="margin-top:0;font-size:0.875rem;color:var(--ink-secondary);">
@@ -225,6 +280,75 @@ export function FacilityPage(props: {
 
         <aside aria-label="Licensing details and provenance">
           <FacilityLocationMap facility={f} nearbyPeers={props.nearbyPeers} />
+
+          {profile.nearestHospitals && profile.nearestHospitals.length > 0 ? (
+            <section class="panel" aria-labelledby="hospitals-heading">
+              <h2 id="hospitals-heading">Nearest Acute-Care Hospitals &amp; ERs</h2>
+              <p style="margin-top:0;font-size:0.82rem;color:var(--ink-secondary);">
+                Straight-line PostGIS distance to active California General Acute Care Hospitals (CA HCAI).
+              </p>
+              <ul class="citation-list" style="margin-bottom:0;">
+                {profile.nearestHospitals.map((h) => (
+                  <li>
+                    <strong>{h.facilityName}</strong>{" "}
+                    <span class="mono nowrap">({h.distanceMiles.toFixed(1)} mi)</span>
+                    <div style="font-size:0.82rem;color:var(--ink-secondary);margin-top:0.15rem;">
+                      {h.city ? `${h.city} · ` : ""}
+                      {h.hasEmergencyDept ? (h.erServiceLevel ?? "Emergency Dept") : "No Emergency Dept listed"}
+                      {h.totalBeds ? ` · ${h.totalBeds.toLocaleString("en-US")} beds` : ""}
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          ) : null}
+
+          {profile.operatorPortfolio ? (
+            <section class="panel" aria-labelledby="operator-heading">
+              <h2 id="operator-heading">Operator Portfolio</h2>
+              <p style="margin-top:0;font-size:0.85rem;color:var(--ink-secondary);">
+                Licensee <strong>{profile.operatorPortfolio.licensee}</strong> is associated with{" "}
+                <strong>{profile.operatorPortfolio.totalFacilities}</strong> California RCFEs (
+                {profile.operatorPortfolio.licensedFacilities} licensed
+                {profile.operatorPortfolio.probationFacilities > 0
+                  ? `, ${profile.operatorPortfolio.probationFacilities} on Probation`
+                  : ""}
+                {profile.operatorPortfolio.closedFacilities > 0
+                  ? `, ${profile.operatorPortfolio.closedFacilities} closed`
+                  : ""}
+                ).
+              </p>
+              <dl class="kv-list tabular" style="margin-bottom:0.75rem;">
+                <dt>Portfolio Beds</dt>
+                <dd>{profile.operatorPortfolio.totalLicensedBeds.toLocaleString("en-US")} licensed</dd>
+                <dt>Portfolio Citations</dt>
+                <dd>
+                  <span class={profile.operatorPortfolio.totalTypeACitations > 0 ? "metric-v-alert" : ""}>
+                    {profile.operatorPortfolio.totalTypeACitations} Type A
+                  </span>{" "}
+                  &middot; {profile.operatorPortfolio.totalTypeBCitations} Type B
+                </dd>
+              </dl>
+              {profile.operatorPortfolio.sisterFacilities.length > 0 ? (
+                <>
+                  <h3 style="font-size:0.85rem;margin:0 0 0.4rem;color:var(--ink-secondary);">
+                    Notable Sister Facilities
+                  </h3>
+                  <ul class="citation-list" style="margin-bottom:0;">
+                    {profile.operatorPortfolio.sisterFacilities.map((sf) => (
+                      <li>
+                        <a href={`/facility/${sf.cdssFacilityNumber}`}>{sf.name}</a>
+                        <div style="font-size:0.8rem;color:var(--ink-secondary);">
+                          {sf.city ?? sf.county ?? "CA"} &middot; {sf.licenseStatus} &middot;{" "}
+                          {sf.typeACitations} Type A
+                        </div>
+                      </li>
+                    ))}
+                  </ul>
+                </>
+              ) : null}
+            </section>
+          ) : null}
 
           <section class="panel">
             <h2>Licensing &amp; Provenance</h2>

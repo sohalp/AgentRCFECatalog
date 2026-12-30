@@ -54,6 +54,8 @@ export function CountiesIndexPage(props: { counties: CountyDirectoryEntry[] }) {
                 <th>County</th>
                 <th>Actively Licensed</th>
                 <th>Licensed Beds</th>
+                <th>Beds / 1k 75+</th>
+                <th>Median HH Income</th>
                 <th>Medi-Cal ALW</th>
                 <th>Zero Type A Rate</th>
                 <th>Total Records</th>
@@ -63,6 +65,14 @@ export function CountiesIndexPage(props: { counties: CountyDirectoryEntry[] }) {
               {props.counties.map((c) => {
                 const cleanPct =
                   c.licensed > 0 ? `${((c.zeroTypeALicensed / c.licensed) * 100).toFixed(1)}%` : "—";
+                const bedsPer1k =
+                  c.demographics?.bedsPer1kSeniors75Plus !== null &&
+                  c.demographics?.bedsPer1kSeniors75Plus !== undefined
+                    ? c.demographics.bedsPer1kSeniors75Plus.toFixed(1)
+                    : "—";
+                const medIncome = c.demographics?.medianHouseholdIncome
+                  ? `$${c.demographics.medianHouseholdIncome.toLocaleString("en-US")}`
+                  : "—";
                 return (
                   <tr>
                     <td>
@@ -70,6 +80,8 @@ export function CountiesIndexPage(props: { counties: CountyDirectoryEntry[] }) {
                     </td>
                     <td>{c.licensed.toLocaleString("en-US")}</td>
                     <td>{c.licensedBeds.toLocaleString("en-US")}</td>
+                    <td>{bedsPer1k}</td>
+                    <td>{medIncome}</td>
                     <td>{c.alwLicensed.toLocaleString("en-US")}</td>
                     <td>{cleanPct}</td>
                     <td>{c.total.toLocaleString("en-US")}</td>
@@ -129,6 +141,64 @@ export function CountyDetailPage(props: {
           <span class="stat-note">{t.pending} pending · {t.closed} closed</span>
         </div>
       </section>
+
+      {props.summary.demographics ? (
+        <section class="panel" aria-labelledby="county-demo-heading">
+          <h2 id="county-demo-heading">Senior Population &amp; Bed Supply Context</h2>
+          <p style="margin-top:0;font-size:0.85rem;color:var(--ink-secondary);">
+            Official US Census Bureau Population Estimates ({props.summary.demographics.popVintageYear})
+            {props.summary.demographics.incomeVintageYear
+              ? ` and SAIPE Median Household Income (${props.summary.demographics.incomeVintageYear})`
+              : ""}
+            .
+          </p>
+          <div class="stats-strip tabular">
+            <div class="stat-box">
+              <span class="stat-label">Residents Aged 75+</span>
+              <span class="stat-value">
+                {props.summary.demographics.pop75Plus.toLocaleString("en-US")}
+              </span>
+              <span class="stat-note">
+                {props.summary.demographics.senior75PlusSharePct ?? 0}% of{" "}
+                {props.summary.demographics.totalPopulation.toLocaleString("en-US")} total
+              </span>
+            </div>
+            <div class="stat-box">
+              <span class="stat-label">Beds per 1k Seniors (75+)</span>
+              <span class="stat-value">
+                {props.summary.demographics.bedsPer1kSeniors75Plus !== null
+                  ? props.summary.demographics.bedsPer1kSeniors75Plus.toFixed(1)
+                  : "—"}
+              </span>
+              <span class="stat-note">
+                {(t.licensedBeds ?? 0).toLocaleString("en-US")} actively licensed beds
+              </span>
+            </div>
+            <div class="stat-box">
+              <span class="stat-label">Residents Aged 65+</span>
+              <span class="stat-value">
+                {props.summary.demographics.pop65Plus.toLocaleString("en-US")}
+              </span>
+              <span class="stat-note">
+                {props.summary.demographics.pop85Plus.toLocaleString("en-US")} aged 85+
+              </span>
+            </div>
+            <div class="stat-box">
+              <span class="stat-label">Median Household Income</span>
+              <span class="stat-value">
+                {props.summary.demographics.medianHouseholdIncome
+                  ? `$${props.summary.demographics.medianHouseholdIncome.toLocaleString("en-US")}`
+                  : "—"}
+              </span>
+              <span class="stat-note">
+                {props.summary.demographics.medianAge !== null
+                  ? `Median age ${props.summary.demographics.medianAge}`
+                  : "Countywide estimate"}
+              </span>
+            </div>
+          </div>
+        </section>
+      ) : null}
 
       <NeighborhoodMapPanel
         hits={page.hits}

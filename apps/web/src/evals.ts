@@ -790,6 +790,84 @@ async function main(): Promise<void> {
       }),
     );
 
+    // Eval 13: Tier 1 Derived Intelligence & Tier 2 HCAI Hospitals + US Census Demographics
+    results.push(
+      await runEval("13_tier1_tier2_data_enrichments", async () => {
+        const [facApiRes, facHtmlRes, facMdRes, placerStatsRes, insightsRes] = await Promise.all([
+          fetch(`${baseUrl}/api/v1/facilities/312700311`),
+          fetch(`${baseUrl}/facility/312700311`),
+          fetch(`${baseUrl}/facility/312700311.md`),
+          fetch(`${baseUrl}/api/v1/stats?county=Placer`),
+          fetch(`${baseUrl}/insights`),
+        ]);
+
+        assert.equal(facApiRes.status, 200);
+        assert.equal(facHtmlRes.status, 200);
+        assert.equal(facMdRes.status, 200);
+        assert.equal(placerStatsRes.status, 200);
+        assert.equal(insightsRes.status, 200);
+
+        const facApi = (await facApiRes.json()) as {
+          compliance_signals: { inspectionFreshness: string; daysSinceLastVisit: number | null } | null;
+          repeat_citations: Array<{ baseSection: string; count: number }>;
+          nearest_hospitals: Array<{ facilityName: string; distanceMiles: number; hasEmergencyDept: boolean }>;
+        };
+        const facHtml = await facHtmlRes.text();
+        const facMd = await facMdRes.text();
+        const placerStats = (await placerStatsRes.json()) as {
+          demographics: {
+            pop_vintage_year: number;
+            pop_75_plus: number;
+            beds_per_1k_seniors_75_plus: number;
+            median_household_income: number;
+          } | null;
+        };
+        const insightsHtml = await insightsRes.text();
+
+        assert.ok(facApi.compliance_signals !== null, "Missing compliance_signals on facility API");
+        assert.ok(
+          facApi.nearest_hospitals.length >= 1,
+          `Expected >=1 nearest HCAI hospital for 312700311, got ${facApi.nearest_hospitals.length}`,
+        );
+        assert.ok(
+          facApi.nearest_hospitals[0]!.distanceMiles > 0 && facApi.nearest_hospitals[0]!.distanceMiles < 30,
+          `Unexpected hospital distance: ${facApi.nearest_hospitals[0]!.distanceMiles}`,
+        );
+        assert.ok(facHtml.includes("Nearest Acute-Care Hospitals"), "Missing hospital card in HTML");
+        assert.ok(facHtml.includes("Compliance &amp; Inspection Signals"), "Missing compliance signals in HTML");
+        assert.ok(facMd.includes("### Nearest Acute-Care Hospitals"), "Missing hospital section in Markdown");
+
+        assert.ok(placerStats.demographics !== null, "Missing demographics on Placer stats API");
+        assert.ok(placerStats.demographics!.pop_75_plus > 20000, "Placer 75+ pop sanity check failed");
+        assert.ok(
+          placerStats.demographics!.beds_per_1k_seniors_75_plus > 20,
+          "Placer beds/1k 75+ sanity check failed",
+        );
+        assert.ok(
+          placerStats.demographics!.median_household_income > 50000,
+          "Placer median household income sanity check failed",
+        );
+        assert.ok(insightsHtml.includes('data-map-lens="supply"'), "Missing Beds / 1k 75+ lens on /insights");
+
+        const gtInsights = await repo.getStatewideInsights();
+        const countiesWithDemo = gtInsights.counties.filter(
+          (c) => c.demographics !== null && c.demographics !== undefined,
+        ).length;
+        assert.equal(countiesWithDemo, 58, `Expected 58 counties with Census demographics, got ${countiesWithDemo}`);
+
+        return {
+          nearestHospital: facApi.nearest_hospitals[0]!.facilityName,
+          nearestHospitalMiles: facApi.nearest_hospitals[0]!.distanceMiles,
+          complianceFreshness: facApi.compliance_signals!.inspectionFreshness,
+          placerPop75Plus: placerStats.demographics!.pop_75_plus,
+          placerBedsPer1kSeniors75Plus: placerStats.demographics!.beds_per_1k_seniors_75_plus,
+          countiesWithDemographics: countiesWithDemo,
+          statewidePop75Plus: gtInsights.totals.pop75Plus,
+          statewideBedsPer1kSeniors75Plus: gtInsights.totals.bedsPer1kSeniors75Plus,
+        };
+      }),
+    );
+
     const passedCount = results.filter((r) => r.passed).length;
     console.log(
       JSON.stringify(

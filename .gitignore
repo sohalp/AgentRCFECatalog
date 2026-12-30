@@ -8,6 +8,7 @@ dist/
 .DS_Store
 coverage/
 .neon
+.wrangler/
 /.secrets/
 HANDOFF.md
 **/.impeccable/review/

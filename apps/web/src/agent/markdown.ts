@@ -64,6 +64,48 @@ export function renderFacilityMarkdown(
     `- **3-Year Complaint Activity:** ${c3.complaints_logged} logged, ${c3.substantiated_allegations} substantiated, ${c3.type_a_citations} Type A, ${c3.type_b_citations} Type B`,
   );
 
+  if (profile.complianceSignals) {
+    const sig = profile.complianceSignals;
+    lines.push(
+      `- **Complaint Substantiation Rate:** ${sig.complaintSubstantiationRatePct !== null ? `${sig.complaintSubstantiationRatePct}% (${sig.substantiatedAllegations}/${sig.totalAllegations})` : "None recorded"}`,
+      `- **Inspection Freshness:** ${sig.daysSinceLastVisit !== null ? `${sig.daysSinceLastVisit} days since last visit (${sig.inspectionFreshness})` : "Unrecorded"}`,
+      `- **Administrator Changes (12m):** ${sig.administratorChanges12m}`,
+    );
+  }
+
+  if (profile.repeatCitations && profile.repeatCitations.length > 0) {
+    lines.push("", "### Repeat Citations (Cited 2+ Times)", "");
+    for (const rc of profile.repeatCitations) {
+      lines.push(
+        `- **${rc.authority} § ${rc.baseSection}** (${rc.count}x) — ${rc.title}${rc.latestPocDate ? ` (latest POC ${rc.latestPocDate})` : ""}`,
+      );
+    }
+  }
+
+  if (profile.operatorPortfolio) {
+    const op = profile.operatorPortfolio;
+    lines.push(
+      "",
+      "### Operator Portfolio",
+      "",
+      `- **Licensee:** ${op.licensee} (${op.totalFacilities} CA facilities: ${op.licensedFacilities} licensed, ${op.probationFacilities} probation, ${op.closedFacilities} closed; ${op.totalLicensedBeds} licensed beds; ${op.totalTypeACitations} Type A / ${op.totalTypeBCitations} Type B across portfolio)`,
+    );
+    for (const sf of op.sisterFacilities) {
+      lines.push(
+        `  - [${sf.name}](${baseUrl}/facility/${sf.cdssFacilityNumber}) (${sf.city ?? sf.county ?? "CA"}, ${sf.licenseStatus}, ${sf.typeACitations} Type A)`,
+      );
+    }
+  }
+
+  if (profile.nearestHospitals && profile.nearestHospitals.length > 0) {
+    lines.push("", "### Nearest Acute-Care Hospitals & ERs (CA HCAI)", "");
+    for (const h of profile.nearestHospitals) {
+      lines.push(
+        `- **${h.facilityName}** — ${h.distanceMiles.toFixed(1)} mi (${h.city ?? h.county ?? "CA"}; ${h.hasEmergencyDept ? (h.erServiceLevel ?? "Emergency Dept") : "No ER listed"}${h.totalBeds ? `; ${h.totalBeds} beds` : ""})`,
+      );
+    }
+  }
+
   lines.push("", "### Deterministic Title 22 / H&S Code Citation Notes", "");
   if (c.plain_english_notes.length === 0) {
     lines.push("No Title 22 or Health & Safety Code citation numbers reported in the current CDSS transparency window.");
@@ -223,6 +265,17 @@ export function renderCountyMarkdown(
     `- **Assisted Living Communities (7+ Beds):** ${t.assistedLivingLicensed.toLocaleString("en-US")}`,
     `- **Medi-Cal ALW Licensed Facilities:** ${t.alwLicensed.toLocaleString("en-US")}`,
     `- **On Probation:** ${t.probation} | **Pending:** ${t.pending} | **Closed:** ${t.closed}`,
+    ...(summary.demographics
+      ? [
+          `- **Senior Population (US Census ${summary.demographics.popVintageYear}):** ${summary.demographics.pop75Plus.toLocaleString("en-US")} aged 75+ (${summary.demographics.senior75PlusSharePct ?? 0}% of population), ${summary.demographics.pop65Plus.toLocaleString("en-US")} aged 65+`,
+          `- **Licensed Beds per 1k Seniors (75+):** ${summary.demographics.bedsPer1kSeniors75Plus !== null ? summary.demographics.bedsPer1kSeniors75Plus.toFixed(1) : "N/A"}`,
+          ...(summary.demographics.medianHouseholdIncome
+            ? [
+                `- **Median Household Income (SAIPE ${summary.demographics.incomeVintageYear ?? ""}):** $${summary.demographics.medianHouseholdIncome.toLocaleString("en-US")}`,
+              ]
+            : []),
+        ]
+      : []),
     `- **Last CDSS Sync:** ${summary.lastSuccessfulSyncAt ?? "Daily"}`,
     "",
     "## Top Licensed Facilities (Sorted by Cleanest Compliance)",

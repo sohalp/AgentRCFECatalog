@@ -7,10 +7,12 @@ import {
 } from "@rcfe/db";
 import { normalizeFacilityNumber, type NormalizedLicenseStatus } from "@rcfe/shared";
 import { syncCdssData } from "./cdss/sync.js";
+import { syncCensusCountyDemographics } from "./census/sync.js";
 import { loadConfig, parseCountyFilter } from "./config.js";
 import { syncDhcsAlwData } from "./dhcs/sync.js";
 import { geocodePendingFacilities } from "./geocode/census.js";
-import { runDailySync } from "./runner.js";
+import { syncHcaiHospitals } from "./hcai/sync.js";
+import { runDailySync, runEnrichmentSync } from "./runner.js";
 
 function parseArgs(argv: string[]): {
   command: string;
@@ -58,6 +60,15 @@ Commands:
 
   sync-dhcs [--no-cache]
       Sync only the DHCS Assisted Living Waiver (ALW) roster and match to facilities.
+
+  sync-enrich [--no-cache] [--if-due]
+      Sync CA HCAI General Acute Care Hospitals and US Census CA county demographics.
+
+  sync-hcai [--no-cache]
+      Sync only the California HCAI General Acute Care Hospitals dataset.
+
+  sync-census [--no-cache]
+      Sync only US Census California county senior population & SAIPE median income.
 
   geocode [--counties=SACRAMENTO,PLACER|ALL] [--limit=N] [--retry-unmatched]
       Run free US Census Batch Geocoder on pending facility addresses.
@@ -119,6 +130,31 @@ async function main(): Promise<void> {
 
       case "sync-dhcs": {
         const summary = await syncDhcsAlwData(conn.db, config, {
+          bypassCache: Boolean(flags["no-cache"]),
+        });
+        console.log(JSON.stringify(summary, null, 2));
+        break;
+      }
+
+      case "sync-enrich": {
+        const summary = await runEnrichmentSync(conn.db, config, {
+          bypassCache: Boolean(flags["no-cache"]),
+          force: !Boolean(flags["if-due"]),
+        });
+        console.log(JSON.stringify(summary, null, 2));
+        break;
+      }
+
+      case "sync-hcai": {
+        const summary = await syncHcaiHospitals(conn.db, config, {
+          bypassCache: Boolean(flags["no-cache"]),
+        });
+        console.log(JSON.stringify(summary, null, 2));
+        break;
+      }
+
+      case "sync-census": {
+        const summary = await syncCensusCountyDemographics(conn.db, config, {
           bypassCache: Boolean(flags["no-cache"]),
         });
         console.log(JSON.stringify(summary, null, 2));

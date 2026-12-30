@@ -1423,4 +1423,157 @@ describe("@rcfe/web SSR, Agent Mirrors, OpenAPI 3.1 & Anti-Slop Contracts", () =
     expect(uiBody).toContain("text/html;profile=mcp-app");
     expect(uiBody).toContain("California RCFE Catalog");
   });
+
+  it("renders Tier 1 compliance signals/operator portfolios and Tier 2 HCAI hospitals/Census demographics safely across HTML, Markdown, REST, and MCP", async () => {
+    const { computeComplianceSignals, computeRepeatCitations } = await import("@rcfe/db/queries");
+
+    // 1. Deterministic repeat-citation and compliance signal unit checks
+    const repeats = computeRepeatCitations([
+      { rawCode: "87465(a)(1)", baseSection: "87465", pocDate: "2024-03-01" },
+      { rawCode: "87465(h)", baseSection: "87465", pocDate: "2025-02-15" },
+      { rawCode: "87303(a)", baseSection: "87303", pocDate: "2025-01-10" },
+    ]);
+    expect(repeats).toHaveLength(1);
+    expect(repeats[0]!.baseSection).toBe("87465");
+    expect(repeats[0]!.count).toBe(2);
+    expect(repeats[0]!.latestPocDate).toBe("2025-02-15");
+
+    const sig = computeComplianceSignals({
+      totalAllegations: 8,
+      substantiatedAllegations: 2,
+      lastVisitDate: "2025-06-01",
+      administratorChanges12m: 1,
+      referenceDate: new Date("2026-01-01T00:00:00Z"),
+    });
+    expect(sig.complaintSubstantiationRatePct).toBe(25);
+    expect(sig.inspectionFreshness).toBe("recent");
+    expect(sig.administratorChanges12m).toBe(1);
+
+    // 2. Enriched Web + Markdown + REST + MCP parity with XSS payload escaping check
+    const baseRepo = createFakeWebRepo();
+    const enrichedRepo: WebRepository = {
+      ...baseRepo,
+      async getDetailedFacilityProfile(id) {
+        const base = await baseRepo.getDetailedFacilityProfile(id);
+        if (!base) return null;
+        return {
+          ...base,
+          complianceSignals: sig,
+          repeatCitations: repeats,
+          operatorPortfolio: {
+            licensee: "SIERRA CARE <script>alert(1)</script> LLC",
+            totalFacilities: 3,
+            licensedFacilities: 2,
+            probationFacilities: 1,
+            closedFacilities: 0,
+            totalLicensedBeds: 18,
+            totalTypeACitations: 4,
+            totalTypeBCitations: 6,
+            sisterFacilities: [
+              {
+                cdssFacilityNumber: "312700312",
+                name: "SIERRA SISTER HOME",
+                city: "ROSEVILLE",
+                county: "PLACER",
+                licenseStatus: "Probation",
+                capacity: 6,
+                typeACitations: 3,
+                typeBCitations: 2,
+              },
+            ],
+          },
+          nearestHospitals: [
+            {
+              oshpdId: "106311000",
+              facilityName: "SUTTER ROSEVILLE <img src=x onerror=alert(1)>",
+              erServiceLevel: "Emergency - Basic",
+              hasEmergencyDept: true,
+              totalBeds: 382,
+              city: "ROSEVILLE",
+              county: "PLACER",
+              distanceMiles: 2.4,
+            },
+          ],
+        };
+      },
+      async getCountyCatalogSummary(county) {
+        const base = await baseRepo.getCountyCatalogSummary(county);
+        return {
+          ...base,
+          totals: { ...base.totals, licensedBeds: 2400 },
+          demographics: {
+            county: county?.toUpperCase() ?? "CALIFORNIA",
+            countyFips: "06061",
+            popVintageYear: 2025,
+            incomeVintageYear: 2024,
+            totalPopulation: 420000,
+            pop65Plus: 90000,
+            pop75Plus: 38000,
+            pop85Plus: 10500,
+            medianAge: 43.2,
+            medianHouseholdIncome: 112500,
+            bedsPer1kSeniors75Plus: 63.2,
+            senior75PlusSharePct: 9.0,
+          },
+        };
+      },
+    };
+
+    const enrichedApp = createWebApp(enrichedRepo, {
+      baseUrl: "https://californiaresidentialcarefacility.com",
+    });
+
+    // HTML escapes XSS payloads while rendering all new cards
+    const htmlRes = await enrichedApp.request("https://californiaresidentialcarefacility.com/facility/312700311");
+    expect(htmlRes.status).toBe(200);
+    const html = await htmlRes.text();
+    expect(html).toContain("Compliance &amp; Inspection Signals");
+    expect(html).toContain("Repeat Title 22 Citations (1)");
+    expect(html).toContain("Operator Portfolio");
+    expect(html).toContain("Nearest Acute-Care Hospitals &amp; ERs");
+    expect(html).toContain("2.4 mi");
+    expect(html).not.toContain("<script>alert(1)</script>");
+    expect(html).not.toContain("<img src=x onerror=alert(1)>");
+
+    // Markdown mirror includes enrichments
+    const mdRes = await enrichedApp.request("https://californiaresidentialcarefacility.com/facility/312700311.md");
+    expect(mdRes.status).toBe(200);
+    const md = await mdRes.text();
+    expect(md).toContain("### Repeat Citations (Cited 2+ Times)");
+    expect(md).toContain("### Operator Portfolio");
+    expect(md).toContain("### Nearest Acute-Care Hospitals & ERs (CA HCAI)");
+
+    // REST API exposes structured enrichment fields
+    const apiRes = await enrichedApp.request("https://californiaresidentialcarefacility.com/api/v1/facilities/312700311");
+    const apiJson = (await apiRes.json()) as {
+      compliance_signals: { complaintSubstantiationRatePct: number };
+      repeat_citations: Array<{ baseSection: string }>;
+      operator_portfolio: { totalFacilities: number };
+      nearest_hospitals: Array<{ distanceMiles: number }>;
+    };
+    expect(apiJson.compliance_signals.complaintSubstantiationRatePct).toBe(25);
+    expect(apiJson.repeat_citations[0]!.baseSection).toBe("87465");
+    expect(apiJson.operator_portfolio.totalFacilities).toBe(3);
+    expect(apiJson.nearest_hospitals[0]!.distanceMiles).toBe(2.4);
+
+    // County detail page + stats API expose Census senior demographics & Beds / 1k 75+
+    const countyRes = await enrichedApp.request("https://californiaresidentialcarefacility.com/county/placer");
+    const countyHtml = await countyRes.text();
+    expect(countyHtml).toContain("Senior Population &amp; Bed Supply Context");
+    expect(countyHtml).toContain("63.2");
+    expect(countyHtml).toContain("$112,500");
+
+    const statsRes = await enrichedApp.request("https://californiaresidentialcarefacility.com/api/v1/stats?county=Placer");
+    const statsJson = (await statsRes.json()) as {
+      demographics: { pop_75_plus: number; beds_per_1k_seniors_75_plus: number; median_household_income: number };
+    };
+    expect(statsJson.demographics.pop_75_plus).toBe(38000);
+    expect(statsJson.demographics.beds_per_1k_seniors_75_plus).toBe(63.2);
+    expect(statsJson.demographics.median_household_income).toBe(112500);
+
+    // Insights page includes 5th choropleth map lens ("supply")
+    const insightsRes = await enrichedApp.request("https://californiaresidentialcarefacility.com/insights");
+    const insightsHtml = await insightsRes.text();
+    expect(insightsHtml).toContain('data-map-lens="supply"');
+  });
 });

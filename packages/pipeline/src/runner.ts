@@ -1,18 +1,77 @@
 import { syncRuns, type DbClient } from "@rcfe/db";
-import { eq } from "drizzle-orm";
+import { and, desc, eq } from "drizzle-orm";
 import { sendAlert } from "./alerts.js";
 import { SchemaDriftError } from "./cdss/parser.js";
 import { syncCdssData, type CdssSyncSummary } from "./cdss/sync.js";
+import {
+  syncCensusCountyDemographics,
+  type CensusDemographicsSyncSummary,
+} from "./census/sync.js";
 import type { PipelineConfig } from "./config.js";
 import { syncDhcsAlwData, type DhcsSyncSummary } from "./dhcs/sync.js";
 import { geocodePendingFacilities, type GeocodeSyncSummary } from "./geocode/census.js";
+import { syncHcaiHospitals, type HcaiSyncSummary } from "./hcai/sync.js";
 
 export interface DailySyncReport {
   fullRunId: number;
   cdss: CdssSyncSummary;
   dhcs: DhcsSyncSummary;
   geocode: GeocodeSyncSummary | null;
+  hcai: HcaiSyncSummary | null;
+  censusDemographics: CensusDemographicsSyncSummary | null;
   durationMs: number;
+}
+
+async function isJobDue(db: DbClient, jobType: string, cadenceDays: number): Promise<boolean> {
+  const [last] = await db
+    .select({ finishedAt: syncRuns.finishedAt })
+    .from(syncRuns)
+    .where(and(eq(syncRuns.jobType, jobType), eq(syncRuns.status, "succeeded")))
+    .orderBy(desc(syncRuns.finishedAt))
+    .limit(1);
+  if (!last?.finishedAt) return true;
+  const ageMs = Date.now() - last.finishedAt.getTime();
+  return ageMs >= cadenceDays * 86_400_000;
+}
+
+export async function runEnrichmentSync(
+  db: DbClient,
+  config: PipelineConfig,
+  options: { bypassCache?: boolean; force?: boolean } = {},
+): Promise<{
+  hcai: HcaiSyncSummary | null;
+  censusDemographics: CensusDemographicsSyncSummary | null;
+}> {
+  const force = options.force ?? true;
+  const [hcaiDue, censusDue] = force
+    ? [true, true]
+    : await Promise.all([
+        isJobDue(db, "hcai_hospitals", 7),
+        isJobDue(db, "census_demographics", 30),
+      ]);
+
+  let hcai: HcaiSyncSummary | null = null;
+  let censusDemographics: CensusDemographicsSyncSummary | null = null;
+
+  if (hcaiDue) {
+    console.log("[enrich:1/2] Syncing CA HCAI General Acute Care Hospitals...");
+    hcai = await syncHcaiHospitals(db, config, { bypassCache: options.bypassCache });
+    console.log(
+      `             HCAI complete: active=${hcai.hospitalsActive}, withER=${hcai.hospitalsWithEr}, inserted=${hcai.inserted}, updated=${hcai.updated}, unchanged=${hcai.unchanged} (cache=${hcai.fromCache})`,
+    );
+  }
+
+  if (censusDue) {
+    console.log("[enrich:2/2] Syncing US Census CA County Senior Demographics & SAIPE Income...");
+    censusDemographics = await syncCensusCountyDemographics(db, config, {
+      bypassCache: options.bypassCache,
+    });
+    console.log(
+      `             Census complete: counties=${censusDemographics.countiesSynced}, pop75+=${censusDemographics.totalPop75Plus.toLocaleString("en-US")} (pop=${censusDemographics.popVintageYear}, income=${censusDemographics.incomeVintageYear}, cache=${censusDemographics.fromCache})`,
+    );
+  }
+
+  return { hcai, censusDemographics };
 }
 
 export async function runDailySync(
@@ -67,6 +126,25 @@ export async function runDailySync(
       console.log("[3/3] Skipping geocoding (--skip-geocode).");
     }
 
+    let hcai: HcaiSyncSummary | null = null;
+    let censusDemographics: CensusDemographicsSyncSummary | null = null;
+    try {
+      const enrichResult = await runEnrichmentSync(db, config, {
+        bypassCache: options.bypassCache,
+        force: false,
+      });
+      hcai = enrichResult.hcai;
+      censusDemographics = enrichResult.censusDemographics;
+    } catch (enrichErr) {
+      const enrichMsg = enrichErr instanceof Error ? enrichErr.message : String(enrichErr);
+      console.warn(`[enrich] Non-fatal enrichment warning: ${enrichMsg}`);
+      await sendAlert(config.ALERT_WEBHOOK_URL, {
+        severity: "warning",
+        title: "RCFE enrichment sync (HCAI/Census) failed — core CDSS/DHCS sync succeeded",
+        details: { fullRunId, error: enrichMsg },
+      });
+    }
+
     const durationMs = Date.now() - startedMs;
     const status = geocode && geocode.failedBatches > 0 ? "partial" : "succeeded";
 
@@ -83,6 +161,8 @@ export async function runDailySync(
           cdssRunId: cdss.syncRunId,
           dhcsRunId: dhcs.syncRunId,
           geocodeRunId: geocode?.syncRunId ?? null,
+          hcaiRunId: hcai?.syncRunId ?? null,
+          censusDemographicsRunId: censusDemographics?.syncRunId ?? null,
           durationMs,
         },
         finishedAt: new Date(),
@@ -101,7 +181,7 @@ export async function runDailySync(
       });
     }
 
-    return { fullRunId, cdss, dhcs, geocode, durationMs };
+    return { fullRunId, cdss, dhcs, geocode, hcai, censusDemographics, durationMs };
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err);
     await db

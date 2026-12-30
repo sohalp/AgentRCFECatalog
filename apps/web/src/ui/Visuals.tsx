@@ -1,4 +1,4 @@
-import type { SizeTierMetric, TopCitationMetric } from "@rcfe/db";
+import type { CountyDemographicsRecord, SizeTierMetric, TopCitationMetric } from "@rcfe/db";
 import { raw } from "hono/html";
 import {
   CALIFORNIA_COUNTY_SHAPES,
@@ -15,9 +15,10 @@ export interface CountyMapDatum {
   licensedBeds: number;
   alwLicensed: number;
   zeroTypeALicensed: number;
+  demographics?: CountyDemographicsRecord | null;
 }
 
-export type CountyMapLens = "licensed" | "beds" | "alw" | "clean";
+export type CountyMapLens = "licensed" | "beds" | "supply" | "alw" | "clean";
 
 export const MAP_LENS_CONFIG: Record<
   CountyMapLens,
@@ -52,6 +53,18 @@ export const MAP_LENS_CONFIG: Record<
       { color: "#046B99", label: "10,000+" },
     ],
   },
+  supply: {
+    label: "Beds per 1k Seniors (75+)",
+    shortLabel: "Beds / 1k 75+",
+    subtitle: "Actively licensed RCFE beds per 1,000 residents aged 75+ (US Census PopEst)",
+    swatches: [
+      { color: "#EEF3F6", label: "No data / 0" },
+      { color: "#FDE68A", label: "< 40" },
+      { color: "#D6ECF4", label: "40–64" },
+      { color: "#4993B5", label: "65–89" },
+      { color: "#046B99", label: "90+" },
+    ],
+  },
   alw: {
     label: "Medi-Cal ALW Access",
     shortLabel: "Medi-Cal ALW",
@@ -80,7 +93,13 @@ export const MAP_LENS_CONFIG: Record<
 
 export function fillForCountyMetric(
   lens: CountyMapLens,
-  d: { licensed: number; licensedBeds: number; alwLicensed: number; cleanPct: number | null },
+  d: {
+    licensed: number;
+    licensedBeds: number;
+    alwLicensed: number;
+    cleanPct: number | null;
+    bedsPer1k75: number | null;
+  },
 ): string {
   if (lens === "licensed") {
     if (d.licensed <= 0) return "#EEF3F6";
@@ -94,6 +113,13 @@ export function fillForCountyMetric(
     if (d.licensedBeds <= 500) return "#D6ECF4";
     if (d.licensedBeds <= 2999) return "#87B8CE";
     if (d.licensedBeds <= 9999) return "#4993B5";
+    return "#046B99";
+  }
+  if (lens === "supply") {
+    if (d.bedsPer1k75 === null || d.bedsPer1k75 <= 0) return "#EEF3F6";
+    if (d.bedsPer1k75 < 40) return "#FDE68A";
+    if (d.bedsPer1k75 < 65) return "#D6ECF4";
+    if (d.bedsPer1k75 < 90) return "#4993B5";
     return "#046B99";
   }
   if (lens === "alw") {
@@ -193,17 +219,22 @@ function buildCountyMapEnhancementScript(containerId: string, defaultLens: Count
     var beds = Number(el.getAttribute('data-beds') || '0');
     var alw = Number(el.getAttribute('data-alw') || '0');
     var zeroA = Number(el.getAttribute('data-zero-a') || '0');
+    var pop75 = Number(el.getAttribute('data-pop75') || '0');
+    var bedsPer1k = el.getAttribute('data-beds-per-1k') || '';
+    var income = Number(el.getAttribute('data-income') || '0');
     var cleanPct = licensed > 0 ? ((zeroA / licensed) * 100).toFixed(1) + '%' : 'N/A';
 
     var html = '<div class="viz-readout-top"><h3 class="viz-readout-title">' + name + ' County</h3>'
       + (isLocked ? '<button type="button" class="viz-reset-lock" data-unlock-county>Statewide</button>' : '')
       + '</div>'
-      + '<p class="viz-readout-sub">Selected county licensing and compliance totals</p>'
+      + '<p class="viz-readout-sub">Selected county licensing, compliance, and 75+ senior supply</p>'
       + '<dl class="viz-readout-grid tabular">'
       + '<div><dt>Actively Licensed</dt><dd>' + licensed.toLocaleString('en-US') + '</dd></div>'
       + '<div><dt>Licensed Beds</dt><dd>' + beds.toLocaleString('en-US') + '</dd></div>'
       + '<div><dt>Medi-Cal ALW</dt><dd>' + alw.toLocaleString('en-US') + '</dd></div>'
       + '<div><dt>Zero Type A Rate</dt><dd>' + cleanPct + (licensed > 0 ? ' (' + zeroA.toLocaleString('en-US') + ')' : '') + '</dd></div>'
+      + (pop75 > 0 ? '<div><dt>Beds / 1k Seniors 75+</dt><dd>' + (bedsPer1k || '0') + ' (' + pop75.toLocaleString('en-US') + ' pop)</dd></div>' : '')
+      + (income > 0 ? '<div><dt>Median HH Income</dt><dd>$' + income.toLocaleString('en-US') + '</dd></div>' : '')
       + '</dl>';
     if (total > 0) {
       html += '<div class="viz-readout-actions">'
@@ -282,6 +313,9 @@ export function CaliforniaCountyMap(props: {
     const alwLicensed = row?.alwLicensed ?? 0;
     const zeroTypeALicensed = row?.zeroTypeALicensed ?? 0;
     const cleanPct = licensed > 0 ? Number(((zeroTypeALicensed / licensed) * 100).toFixed(1)) : null;
+    const pop75Plus = row?.demographics?.pop75Plus ?? 0;
+    const bedsPer1k75 = row?.demographics?.bedsPer1kSeniors75Plus ?? null;
+    const medianIncome = row?.demographics?.medianHouseholdIncome ?? 0;
 
     totalLicensed += licensed;
     totalBeds += licensedBeds;
@@ -298,11 +332,15 @@ export function CaliforniaCountyMap(props: {
       alwLicensed,
       zeroTypeALicensed,
       cleanPct,
+      pop75Plus,
+      bedsPer1k75,
+      medianIncome,
       fills: {
-        licensed: fillForCountyMetric("licensed", { licensed, licensedBeds, alwLicensed, cleanPct }),
-        beds: fillForCountyMetric("beds", { licensed, licensedBeds, alwLicensed, cleanPct }),
-        alw: fillForCountyMetric("alw", { licensed, licensedBeds, alwLicensed, cleanPct }),
-        clean: fillForCountyMetric("clean", { licensed, licensedBeds, alwLicensed, cleanPct }),
+        licensed: fillForCountyMetric("licensed", { licensed, licensedBeds, alwLicensed, cleanPct, bedsPer1k75 }),
+        beds: fillForCountyMetric("beds", { licensed, licensedBeds, alwLicensed, cleanPct, bedsPer1k75 }),
+        supply: fillForCountyMetric("supply", { licensed, licensedBeds, alwLicensed, cleanPct, bedsPer1k75 }),
+        alw: fillForCountyMetric("alw", { licensed, licensedBeds, alwLicensed, cleanPct, bedsPer1k75 }),
+        clean: fillForCountyMetric("clean", { licensed, licensedBeds, alwLicensed, cleanPct, bedsPer1k75 }),
       },
     };
   });
@@ -374,8 +412,12 @@ export function CaliforniaCountyMap(props: {
                 "data-beds": String(c.licensedBeds),
                 "data-alw": String(c.alwLicensed),
                 "data-zero-a": String(c.zeroTypeALicensed),
+                "data-pop75": String(c.pop75Plus),
+                "data-beds-per-1k": c.bedsPer1k75 !== null ? String(c.bedsPer1k75) : "",
+                "data-income": String(c.medianIncome),
                 "data-fill-licensed": c.fills.licensed,
                 "data-fill-beds": c.fills.beds,
+                "data-fill-supply": c.fills.supply,
                 "data-fill-alw": c.fills.alw,
                 "data-fill-clean": c.fills.clean,
               };

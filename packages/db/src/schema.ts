@@ -248,6 +248,45 @@ export const facilityClaimRequests = pgTable(
   ],
 );
 
+export const healthcareFacilities = pgTable(
+  "healthcare_facilities",
+  {
+    oshpdId: varchar("oshpd_id", { length: 16 }).primaryKey(),
+    facilityName: text("facility_name").notNull(),
+    facilityCategory: varchar("facility_category", { length: 96 }).notNull(),
+    facilityLevel: varchar("facility_level", { length: 64 }),
+    erServiceLevel: varchar("er_service_level", { length: 64 }),
+    hasEmergencyDept: boolean("has_emergency_dept").notNull().default(false),
+    totalBeds: integer("total_beds"),
+    address: text("address"),
+    city: varchar("city", { length: 128 }),
+    county: varchar("county", { length: 64 }),
+    zip: varchar("zip", { length: 16 }),
+    lat: doublePrecision("lat").notNull(),
+    lng: doublePrecision("lng").notNull(),
+    geom: geographyPoint("geom").notNull(),
+    sourceUrl: text("source_url").notNull(),
+    rowHash: varchar("row_hash", { length: 64 }).notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [index("idx_healthcare_facilities_county_er").on(table.county, table.hasEmergencyDept)],
+);
+
+export const countyDemographics = pgTable("county_demographics", {
+  county: varchar("county", { length: 64 }).primaryKey(),
+  countyFips: varchar("county_fips", { length: 5 }).notNull().unique(),
+  popVintageYear: integer("pop_vintage_year").notNull(),
+  incomeVintageYear: integer("income_vintage_year"),
+  totalPopulation: integer("total_population").notNull(),
+  pop65Plus: integer("pop_65_plus").notNull(),
+  pop75Plus: integer("pop_75_plus").notNull(),
+  pop85Plus: integer("pop_85_plus").notNull(),
+  medianAge: numeric("median_age", { precision: 4, scale: 1 }),
+  medianHouseholdIncome: integer("median_household_income"),
+  sourceUrl: text("source_url").notNull(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
 export type FacilityRow = typeof facilities.$inferSelect;
 export type NewFacilityRow = typeof facilities.$inferInsert;
 export type SyncRunRow = typeof syncRuns.$inferSelect;

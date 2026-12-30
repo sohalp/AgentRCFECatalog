@@ -25,20 +25,33 @@ export function renderInsightsMarkdown(insights: StatewideInsightsSnapshot, base
     .slice(0, 15)
     .map((c) => {
       const cleanPct = c.licensed > 0 ? `${((c.zeroTypeALicensed / c.licensed) * 100).toFixed(1)}%` : "N/A";
-      return `| [${c.county}](${baseUrl}/county/${c.slug}) | ${c.licensed.toLocaleString("en-US")} | ${c.licensedBeds.toLocaleString("en-US")} | ${c.alwLicensed.toLocaleString("en-US")} | ${cleanPct} |`;
+      const bedsPer1k =
+        c.demographics?.bedsPer1kSeniors75Plus !== null &&
+        c.demographics?.bedsPer1kSeniors75Plus !== undefined
+          ? c.demographics.bedsPer1kSeniors75Plus.toFixed(1)
+          : "N/A";
+      const income = c.demographics?.medianHouseholdIncome
+        ? `$${c.demographics.medianHouseholdIncome.toLocaleString("en-US")}`
+        : "N/A";
+      return `| [${c.county}](${baseUrl}/county/${c.slug}) | ${c.licensed.toLocaleString("en-US")} | ${c.licensedBeds.toLocaleString("en-US")} | ${bedsPer1k} | ${income} | ${c.alwLicensed.toLocaleString("en-US")} | ${cleanPct} |`;
     })
     .join("\n");
+
+  const demoSummaryLine =
+    t.pop75Plus && t.bedsPer1kSeniors75Plus !== null && t.bedsPer1kSeniors75Plus !== undefined
+      ? `\n- **Senior Population & Supply Ratio (US Census ${t.demographicsPopVintageYear ?? ""}):** ${t.pop75Plus.toLocaleString("en-US")} Californians aged 75+ (**${t.bedsPer1kSeniors75Plus.toFixed(1)} licensed RCFE beds per 1,000 seniors aged 75+**)`
+      : "";
 
   return `# California Senior Care Data Atlas (RCFE Insights)
 
 - **Canonical URL:** ${baseUrl}/insights
 - **Data Verified:** ${syncedDate}
-- **Sources:** California Department of Social Services (CDSS CCLD) & Department of Health Care Services (DHCS ALW)
+- **Sources:** California Department of Social Services (CDSS CCLD), DHCS Medi-Cal ALW, and US Census Bureau County Population Estimates / SAIPE
 
 ## Statewide Summary
 
 - **Actively Licensed RCFEs:** ${t.licensed.toLocaleString("en-US")} (across ${t.countiesWithLicensed} of 58 counties)
-- **Total Licensed Beds:** ${t.licensedBeds.toLocaleString("en-US")}
+- **Total Licensed Beds:** ${t.licensedBeds.toLocaleString("en-US")}${demoSummaryLine}
 - **Medi-Cal ALW Coverage:** ${t.alwLicensed.toLocaleString("en-US")} actively licensed homes across **${t.countiesWithAlw} of 58 counties**
 - **Type A Citation Distribution:**
   - Zero Type A citations: ${t.zeroTypeALicensed.toLocaleString("en-US")} homes (${zeroAPct}%)
@@ -61,8 +74,8 @@ ${citationRows}
 
 ## Top 15 Counties by Actively Licensed RCFEs
 
-| County | Licensed Homes | Licensed Beds | Medi-Cal ALW | Zero Type A Rate |
-| --- | --- | --- | --- | --- |
+| County | Licensed Homes | Licensed Beds | Beds / 1k 75+ | Median HH Income | Medi-Cal ALW | Zero Type A Rate |
+| --- | --- | --- | --- | --- | --- | --- |
 ${topCounties}
 
 - Full 58-county directory: ${baseUrl}/counties

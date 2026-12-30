@@ -16,6 +16,7 @@ import {
   type CityCatalogSummary,
   type CityDirectoryRow,
   type CountyCatalogSummary,
+  type CountyDemographicsRecord,
   type CreateFacilityClaimInput,
   type CreateFacilityClaimResult,
   type DetailedFacilityProfile,
@@ -28,7 +29,7 @@ import {
   type QueryDbClient,
   type StatewideInsightsSnapshot,
 } from "@rcfe/db/queries";
-import { facilities } from "@rcfe/db/schema";
+import { countyDemographics, facilities } from "@rcfe/db/schema";
 import type { CanonicalFacility } from "@rcfe/shared";
 import { desc, sql } from "drizzle-orm";
 
@@ -40,6 +41,7 @@ export interface CountyDirectoryEntry {
   licensedBeds: number;
   alwLicensed: number;
   zeroTypeALicensed: number;
+  demographics?: CountyDemographicsRecord | null;
 }
 
 export interface WebRepository {
@@ -156,30 +158,60 @@ export function createPostgresWebRepository(
       listNearbyGeocodedPeers(db, excludeFacilityNumber, lat, lng, radiusMiles, limit),
     listTopCounties: (limit = 58) =>
       cachedTopCounties(String(limit), async () => {
-        const rows = await db
-          .select({
-            county: sql<string>`UPPER(TRIM(${facilities.county}))`,
-            total: sql<number>`COUNT(*)::int`,
-            licensed: sql<number>`COUNT(*) FILTER (WHERE ${facilities.licenseStatus} = 'Licensed')::int`,
-            licensedBeds: sql<number>`COALESCE(SUM(${facilities.capacity}) FILTER (WHERE ${facilities.licenseStatus} = 'Licensed' AND ${facilities.capacity} > 0), 0)::int`,
-            alwLicensed: sql<number>`COUNT(*) FILTER (WHERE ${facilities.licenseStatus} = 'Licensed' AND ${facilities.acceptsAlwMediCal} = true)::int`,
-            zeroTypeALicensed: sql<number>`COUNT(*) FILTER (WHERE ${facilities.licenseStatus} = 'Licensed' AND (${facilities.inspectTypeA} + ${facilities.otherTypeA} + ${facilities.complaintTypeA}) = 0)::int`,
-          })
-          .from(facilities)
-          .where(sql`${facilities.county} IS NOT NULL AND UPPER(TRIM(${facilities.county})) <> 'OUT-OF-STATE'`)
-          .groupBy(sql`UPPER(TRIM(${facilities.county}))`)
-          .orderBy(desc(sql`COUNT(*) FILTER (WHERE ${facilities.licenseStatus} = 'Licensed')`))
-          .limit(limit);
+        const [rows, demoRows] = await Promise.all([
+          db
+            .select({
+              county: sql<string>`UPPER(TRIM(${facilities.county}))`,
+              total: sql<number>`COUNT(*)::int`,
+              licensed: sql<number>`COUNT(*) FILTER (WHERE ${facilities.licenseStatus} = 'Licensed')::int`,
+              licensedBeds: sql<number>`COALESCE(SUM(${facilities.capacity}) FILTER (WHERE ${facilities.licenseStatus} = 'Licensed' AND ${facilities.capacity} > 0), 0)::int`,
+              alwLicensed: sql<number>`COUNT(*) FILTER (WHERE ${facilities.licenseStatus} = 'Licensed' AND ${facilities.acceptsAlwMediCal} = true)::int`,
+              zeroTypeALicensed: sql<number>`COUNT(*) FILTER (WHERE ${facilities.licenseStatus} = 'Licensed' AND (${facilities.inspectTypeA} + ${facilities.otherTypeA} + ${facilities.complaintTypeA}) = 0)::int`,
+            })
+            .from(facilities)
+            .where(sql`${facilities.county} IS NOT NULL AND UPPER(TRIM(${facilities.county})) <> 'OUT-OF-STATE'`)
+            .groupBy(sql`UPPER(TRIM(${facilities.county}))`)
+            .orderBy(desc(sql`COUNT(*) FILTER (WHERE ${facilities.licenseStatus} = 'Licensed')`))
+            .limit(limit),
+          db
+            .select()
+            .from(countyDemographics)
+            .catch(() => []),
+        ]);
 
-        return rows.map((r) => ({
-          county: r.county,
-          slug: countyToSlug(r.county),
-          total: r.total,
-          licensed: r.licensed,
-          licensedBeds: r.licensedBeds,
-          alwLicensed: r.alwLicensed,
-          zeroTypeALicensed: r.zeroTypeALicensed,
-        }));
+        const demoByCounty = new Map(demoRows.map((d) => [d.county, d]));
+
+        return rows.map((r) => {
+          const d = demoByCounty.get(r.county);
+          const demographics: CountyDemographicsRecord | null = d
+            ? {
+                county: d.county,
+                countyFips: d.countyFips,
+                popVintageYear: d.popVintageYear,
+                incomeVintageYear: d.incomeVintageYear ?? null,
+                totalPopulation: d.totalPopulation,
+                pop65Plus: d.pop65Plus,
+                pop75Plus: d.pop75Plus,
+                pop85Plus: d.pop85Plus,
+                medianAge: d.medianAge !== null ? Number(d.medianAge) : null,
+                medianHouseholdIncome: d.medianHouseholdIncome ?? null,
+                bedsPer1kSeniors75Plus:
+                  d.pop75Plus > 0 ? Number(((r.licensedBeds / d.pop75Plus) * 1000).toFixed(1)) : null,
+                senior75PlusSharePct:
+                  d.totalPopulation > 0 ? Number(((d.pop75Plus / d.totalPopulation) * 100).toFixed(1)) : null,
+              }
+            : null;
+          return {
+            county: r.county,
+            slug: countyToSlug(r.county),
+            total: r.total,
+            licensed: r.licensed,
+            licensedBeds: r.licensedBeds,
+            alwLicensed: r.alwLicensed,
+            zeroTypeALicensed: r.zeroTypeALicensed,
+            demographics,
+          };
+        });
       }),
   };
 }
