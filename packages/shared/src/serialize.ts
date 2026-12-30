@@ -47,6 +47,8 @@ export interface FacilityRecordForSerialization {
   bedriddenCapacity?: number | null;
   cdssClientServedCodes?: string[];
   cdssClearanceComments?: string | null;
+  districtOfficeName?: string | null;
+  districtOfficePhone?: string | null;
   clinicalVerifiedAt?: Date | string | null;
 }
 
@@ -141,6 +143,12 @@ export function serializeCanonicalFacility(
               ? facility.cdssClientServedCodes
               : [],
             cdss_clearance_comments: facility.cdssClearanceComments ?? null,
+            ...(facility.districtOfficeName !== undefined
+              ? { district_office_name: facility.districtOfficeName ?? null }
+              : {}),
+            ...(facility.districtOfficePhone !== undefined
+              ? { district_office_phone: facility.districtOfficePhone ?? null }
+              : {}),
             verified_at: clinicalVerifiedIso,
           },
         }

@@ -327,6 +327,8 @@ const CANONICAL_FACILITY_COLUMNS = {
   bedriddenCapacity: facilities.bedriddenCapacity,
   cdssClientServedCodes: facilities.cdssClientServedCodes,
   cdssClearanceComments: facilities.cdssClearanceComments,
+  districtOfficeName: facilities.districtOfficeName,
+  districtOfficePhone: facilities.districtOfficePhone,
   clinicalVerifiedAt: facilities.clinicalVerifiedAt,
 } as const;
 
@@ -1950,4 +1952,191 @@ export async function listNearbyGeocodedPeers(
       phone: r.phone,
       distanceMiles: r.distanceMiles !== null ? Number(Number(r.distanceMiles).toFixed(2)) : null,
     }));
+}
+
+export interface DataSourceFeedStatus {
+  jobType:
+    | "cdss_csv"
+    | "cdss_clinical"
+    | "dhcs_alw"
+    | "hcai_hospitals"
+    | "census_demographics"
+    | "geocode_census";
+  agency: string;
+  datasetName: string;
+  officialPortalUrl: string;
+  cadence: string;
+  scopeNote: string;
+  lastSucceededAt: string | null;
+  sourceFilename: string | null;
+  sourceSha256: string | null;
+  recordsRead: number | null;
+}
+
+export interface DataSourcesLedger {
+  generatedAt: string;
+  coverage: {
+    totalFacilities: number;
+    licensedFacilities: number;
+    clinicalVerifiedFacilities: number;
+    alwLicensedFacilities: number;
+    geocodedFacilities: number;
+    acuteHospitals: number;
+    countiesDemographics: number;
+  };
+  feeds: DataSourceFeedStatus[];
+}
+
+const OFFICIAL_FEED_DEFINITIONS: ReadonlyArray<{
+  jobType: DataSourceFeedStatus["jobType"];
+  agency: string;
+  datasetName: string;
+  officialPortalUrl: string;
+  cadence: string;
+  scopeNote: string;
+}> = [
+  {
+    jobType: "cdss_csv",
+    agency: "California Department of Social Services (CDSS CCLD)",
+    datasetName: "RCFE Facility Roster, Licensing Status, Visits, Citations & Complaints CSV",
+    officialPortalUrl: "https://www.ccld.dss.ca.gov/carefacilitysearch/",
+    cadence: "Daily automated sync (GitHub Actions)",
+    scopeNote:
+      "Authoritative source for 9-digit CDSS Facility Numbers, active/pending/probation/closed statuses, bed capacity, licensee/administrator names, visit dates, Type A & Type B citation counts, Title 22 statute codes, and complaint outcomes.",
+  },
+  {
+    jobType: "cdss_clinical",
+    agency: "California Department of Social Services (CDSS CCLD)",
+    datasetName: "FacilityDetail Transparency API (Clinical Clearances, Waivers & District Offices)",
+    officialPortalUrl: "https://www.ccld.dss.ca.gov/carefacilitysearch/",
+    cadence: "Same-day on license/visit changes + 150-home daily rolling sweep",
+    scopeNote:
+      "Deterministically parsed official Client Served codes (e.g., 983 - RCFE / DEMENTIA), verbatim licensing clearance notes (Delayed Egress, Hospice Waiver capacity, Non-Ambulatory and Bedridden bed limits), and CDSS District Office contact details.",
+  },
+  {
+    jobType: "dhcs_alw",
+    agency: "California Department of Health Care Services (DHCS)",
+    datasetName: "Medi-Cal Assisted Living Waiver (ALW) Participating Facilities GIS Roster",
+    officialPortalUrl: "https://www.dhcs.ca.gov/services/ltc/Pages/AssistedLivingWaiver.aspx",
+    cadence: "Daily automated sync",
+    scopeNote:
+      "Official roster of RCFEs participating in California's Medi-Cal Assisted Living Waiver across participating counties. Matched deterministically by CDSS license number, normalized address+ZIP, or phone+ZIP.",
+  },
+  {
+    jobType: "hcai_hospitals",
+    agency: "California Dept. of Health Care Access & Information (HCAI / CHHS Open Data)",
+    datasetName: "Licensed Healthcare Facility Listing — General Acute Care Hospitals & Emergency Departments",
+    officialPortalUrl: "https://data.chhs.ca.gov/dataset/licensed-healthcare-facility-listing",
+    cadence: "Monthly automated refresh",
+    scopeNote:
+      "Active California General Acute Care Hospitals, ER service levels, and hospital bed counts used to compute PostGIS straight-line distances on facility dossiers.",
+  },
+  {
+    jobType: "census_demographics",
+    agency: "U.S. Census Bureau",
+    datasetName: "County Population Estimates by Age (Vintage 2025 PopEst) & Median Household Income (2024 SAIPE)",
+    officialPortalUrl: "https://www.census.gov/programs-surveys/popest.html",
+    cadence: "Quarterly automated refresh",
+    scopeNote:
+      "Official California 58-county population aged 65+, 75+, and 85+ plus median household income used to compute Licensed Beds per 1,000 Seniors (75+) in the Data Atlas and County pages.",
+  },
+  {
+    jobType: "geocode_census",
+    agency: "U.S. Census Bureau",
+    datasetName: "TIGER/Line Address Batch Geocoder",
+    officialPortalUrl: "https://geocoding.geo.census.gov/geocoder/",
+    cadence: "Daily on newly added or updated facility addresses",
+    scopeNote:
+      "Converts official CDSS street addresses into WGS84 coordinates (PostGIS geography points) for radius search, neighborhood maps, and hospital proximity calculations.",
+  },
+];
+
+export async function getDataSourcesLedger(db: QueryDbClient): Promise<DataSourcesLedger> {
+  const [facilityCountsRows, hospitalCountRows, demoCountRows, latestSyncRows] = await Promise.all([
+    db
+      .select({
+        totalFacilities: sql<number>`COUNT(*)::int`,
+        licensedFacilities: sql<number>`COUNT(*) FILTER (WHERE ${facilities.licenseStatus} = 'Licensed')::int`,
+        clinicalVerifiedFacilities: sql<number>`COUNT(*) FILTER (WHERE ${facilities.clinicalVerifiedAt} IS NOT NULL)::int`,
+        alwLicensedFacilities: sql<number>`COUNT(*) FILTER (WHERE ${facilities.licenseStatus} = 'Licensed' AND ${facilities.acceptsAlwMediCal} = true)::int`,
+        geocodedFacilities: sql<number>`COUNT(*) FILTER (WHERE ${facilities.geom} IS NOT NULL)::int`,
+      })
+      .from(facilities),
+    db
+      .select({ total: sql<number>`COUNT(*)::int` })
+      .from(healthcareFacilities)
+      .catch(() => [{ total: 0 }]),
+    db
+      .select({ total: sql<number>`COUNT(*)::int` })
+      .from(countyDemographics)
+      .catch(() => [{ total: 0 }]),
+    db
+      .select({
+        jobType: syncRuns.jobType,
+        sourceFilename: syncRuns.sourceFilename,
+        sourceSha256: syncRuns.sourceSha256,
+        recordsRead: syncRuns.recordsRead,
+        finishedAt: syncRuns.finishedAt,
+      })
+      .from(syncRuns)
+      .where(
+        and(
+          eq(syncRuns.status, "succeeded"),
+          inArray(syncRuns.jobType, [
+            "cdss_csv",
+            "cdss_clinical",
+            "dhcs_alw",
+            "hcai_hospitals",
+            "census_demographics",
+            "geocode_census",
+          ]),
+        ),
+      )
+      .orderBy(desc(syncRuns.finishedAt))
+      .limit(40),
+  ]);
+
+  const latestByJob = new Map<
+    string,
+    {
+      sourceFilename: string | null;
+      sourceSha256: string | null;
+      recordsRead: number | null;
+      finishedAt: Date | null;
+    }
+  >();
+  for (const row of latestSyncRows) {
+    if (!latestByJob.has(row.jobType)) {
+      latestByJob.set(row.jobType, {
+        sourceFilename: row.sourceFilename ?? null,
+        sourceSha256: row.sourceSha256 ?? null,
+        recordsRead: row.recordsRead ?? null,
+        finishedAt: row.finishedAt ?? null,
+      });
+    }
+  }
+
+  const fc = facilityCountsRows[0];
+  return {
+    generatedAt: new Date().toISOString(),
+    coverage: {
+      totalFacilities: fc?.totalFacilities ?? 0,
+      licensedFacilities: fc?.licensedFacilities ?? 0,
+      clinicalVerifiedFacilities: fc?.clinicalVerifiedFacilities ?? 0,
+      alwLicensedFacilities: fc?.alwLicensedFacilities ?? 0,
+      geocodedFacilities: fc?.geocodedFacilities ?? 0,
+      acuteHospitals: hospitalCountRows[0]?.total ?? 0,
+      countiesDemographics: demoCountRows[0]?.total ?? 0,
+    },
+    feeds: OFFICIAL_FEED_DEFINITIONS.map((def) => {
+      const run = latestByJob.get(def.jobType);
+      return {
+        ...def,
+        lastSucceededAt: run?.finishedAt ? run.finishedAt.toISOString() : null,
+        sourceFilename: run?.sourceFilename ?? null,
+        sourceSha256: run?.sourceSha256 ?? null,
+        recordsRead: run?.recordsRead ?? null,
+      };
+    }),
+  };
 }

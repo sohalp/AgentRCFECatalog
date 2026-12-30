@@ -64,9 +64,11 @@ export function PrivacyPage() {
           <h2>5. Public California Government Source Data</h2>
           <p>
             All facility licensing statuses, capacity numbers, addresses, licensee names, administrator names,
-            inspection dates, complaint counts, Title 22 citation codes, and Medi-Cal Assisted Living Waiver (ALW)
-            rosters are public government records published by the California Department of Social Services (CDSS
-            CCLD) and the California Department of Health Care Services (DHCS).
+            inspection dates, complaint counts, Title 22 citation codes, clinical clearances, Medi-Cal Assisted
+            Living Waiver (ALW) rosters, acute-care hospital locations, and county senior demographics are public
+            government records published by California CDSS CCLD, California DHCS, California HCAI / CHHS, and the
+            U.S. Census Bureau. See our live <a href="/sources">Data Sources &amp; Verification ledger</a> for exact
+            dataset URLs, sync timestamps, and SHA-256 checksums.
           </p>
         </section>
 
@@ -179,8 +181,11 @@ export function SupportPage(props: { baseUrl: string }) {
             <h2 id="support-families-heading">For Families &amp; Care Navigators</h2>
             <p>
               Every facility dossier links directly to its authoritative California state inspection page on{" "}
-              <code>ccld.dss.ca.gov</code>. Because California RCFE Catalog mirrors official state agency exports
-              daily, we cannot edit official license status, capacity, or inspection citations directly.
+              <code>ccld.dss.ca.gov</code>. For live dataset SHA-256 checksums, sync timestamps, and field-by-field
+              methodology across CDSS, DHCS, CA HCAI, and U.S. Census feeds, inspect our{" "}
+              <a href="/sources">Data Sources &amp; Verification page</a>. Because California RCFE Catalog mirrors
+              official state agency exports automatically, we cannot manually edit official license status, capacity,
+              or inspection citations.
             </p>
             <ul class="citation-list">
               <li>

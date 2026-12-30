@@ -76,7 +76,7 @@ export function Layout(props: PropsWithChildren<LayoutProps>) {
           rel="stylesheet"
           href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;600&family=Public+Sans:wght@400;500;600;700&display=swap"
         />
-        <link rel="stylesheet" href="/assets/styles.css?v=7" />
+        <link rel="stylesheet" href="/assets/styles.css?v=8" />
         {jsonLdScripts}
         {webMcpScripts}
       </head>
@@ -93,7 +93,7 @@ export function Layout(props: PropsWithChildren<LayoutProps>) {
                 &middot;
               </span>
               <span>
-                Synced daily from CDSS &amp; DHCS
+                Synced daily from CDSS, DHCS, HCAI &amp; US Census
                 <span class="utility-disclaimer"> (not an official State of California website)</span>
               </span>
             </div>
@@ -101,7 +101,7 @@ export function Layout(props: PropsWithChildren<LayoutProps>) {
               {props.lastSyncedDate ? (
                 <span class="utility-sync mono">CDSS sync {props.lastSyncedDate}</span>
               ) : null}
-              <a href="/support">Data Verification</a>
+              <a href="/sources">Data Sources &amp; Verification</a>
             </div>
           </div>
         </div>
@@ -178,9 +178,10 @@ export function Layout(props: PropsWithChildren<LayoutProps>) {
             <div class="footer-provenance">
               <strong class="footer-title">California RCFE Catalog</strong>
               <p>
-                Independent open-data directory synced daily from the California Department of Social Services (CDSS
-                CCLD) and Department of Health Care Services (DHCS Medi-Cal ALW). Every facility links directly to its
-                official state inspection record. Not affiliated with or endorsed by the State of California.
+                Independent open-data directory synced from official public California Department of Social Services
+                (CDSS CCLD), Department of Health Care Services (DHCS Medi-Cal ALW), CA HCAI hospitals, and U.S.
+                Census datasets. Every facility links directly to its official state inspection record. Not
+                affiliated with or endorsed by the State of California.
               </p>
             </div>
             <div class="footer-links-col">
@@ -192,6 +193,7 @@ export function Layout(props: PropsWithChildren<LayoutProps>) {
                 <a href="/cities">Cities</a>
                 <a href="/counties">Counties</a>
                 <a href="/guides">Guides</a>
+                <a href="/sources">Data Sources</a>
                 <a href="/support">Support</a>
                 <a href="/privacy">Privacy</a>
                 <a href="/terms">Terms</a>

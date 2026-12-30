@@ -1583,4 +1583,132 @@ describe("@rcfe/web SSR, Agent Mirrors, OpenAPI 3.1 & Anti-Slop Contracts", () =
     expect(homeHtml).toContain('name="hospice_only"');
     expect(homeHtml).toContain('name="non_ambulatory_only"');
   });
+
+  it("serves live /sources provenance ledger (HTML, Markdown, JSON), inline facility verify drawer, CDSS district office, and discrepancy links", async () => {
+    const baseRepo = createFakeWebRepo();
+    const sourcesRepo: WebRepository = {
+      ...baseRepo,
+      async getDetailedFacilityProfile(id) {
+        const profile = await baseRepo.getDetailedFacilityProfile(id);
+        if (!profile) return null;
+        return {
+          ...profile,
+          facility: {
+            ...profile.facility,
+            clinical_clearances: {
+              dementia_care_cleared: true,
+              delayed_egress_approved: true,
+              hospice_waiver_approved: true,
+              hospice_waiver_capacity: 15,
+              non_ambulatory_capacity: 100,
+              bedridden_capacity: 10,
+              client_served_codes: ["983 - RCFE / DEMENTIA"],
+              cdss_clearance_comments: "DEMENTIA CARE APPROVED. HOSPICE WAIVER FOR 15.",
+              district_office_name: "SACRAMENTO NORTH ASC",
+              district_office_phone: "(916) 263-4700",
+              verified_at: "2026-12-30T14:39:24.000Z",
+            },
+          },
+        };
+      },
+      async getDataSourcesLedger() {
+        return {
+          generatedAt: "2026-12-30T15:00:00.000Z",
+          coverage: {
+            totalFacilities: 13391,
+            licensedFacilities: 8668,
+            clinicalVerifiedFacilities: 930,
+            alwLicensedFacilities: 985,
+            geocodedFacilities: 13100,
+            acuteHospitals: 455,
+            countiesDemographics: 58,
+          },
+          feeds: [
+            {
+              jobType: "cdss_csv",
+              agency: "California Department of Social Services (CDSS CCLD)",
+              datasetName: "RCFE Facility Roster CSV",
+              officialPortalUrl: "https://www.ccld.dss.ca.gov/carefacilitysearch/",
+              cadence: "Daily automated sync",
+              scopeNote: "Official licensing and citations.",
+              lastSucceededAt: "2026-12-30T14:00:15.000Z",
+              sourceFilename: "ResidentialElderCareFacility12272026.csv",
+              sourceSha256: "570500f5d4bf574e1234567890abcdef",
+              recordsRead: 13391,
+            },
+            {
+              jobType: "hcai_hospitals",
+              agency: "California Dept. of Health Care Access & Information (HCAI / CHHS Open Data)",
+              datasetName: "Licensed Healthcare Facility Listing",
+              officialPortalUrl: "https://data.chhs.ca.gov/dataset/licensed-healthcare-facility-listing",
+              cadence: "Monthly automated refresh",
+              scopeNote: "Active CA General Acute Care Hospitals.",
+              lastSucceededAt: "2026-12-30T14:16:13.000Z",
+              sourceFilename: null,
+              sourceSha256: "ee67fba0af98783e1234567890abcdef",
+              recordsRead: 10875,
+            },
+          ],
+        };
+      },
+    };
+
+    const srcApp = createWebApp(sourcesRepo, {
+      baseUrl: "https://californiaresidentialcarefacility.com",
+    });
+
+    const [htmlRes, mdRes, negMdRes, jsonRes, facRes, facMdRes, sitemapRes] = await Promise.all([
+      srcApp.request("https://californiaresidentialcarefacility.com/sources"),
+      srcApp.request("https://californiaresidentialcarefacility.com/sources.md"),
+      srcApp.request("https://californiaresidentialcarefacility.com/sources", {
+        headers: { Accept: "text/markdown" },
+      }),
+      srcApp.request("https://californiaresidentialcarefacility.com/api/v1/sources"),
+      srcApp.request("https://californiaresidentialcarefacility.com/facility/312700311"),
+      srcApp.request("https://californiaresidentialcarefacility.com/facility/312700311.md"),
+      srcApp.request("https://californiaresidentialcarefacility.com/sitemaps/core.xml"),
+    ]);
+
+    expect(htmlRes.status).toBe(200);
+    const html = await htmlRes.text();
+    expect(html).toContain("Data Sources, Provenance &amp; Methodology");
+    expect(html).toContain("sha256:570500f5d4bf");
+    expect(html).toContain("ResidentialElderCareFacility12272026.csv");
+    expect(html).toContain("Spot a Discrepancy or Question a Record?");
+    expect(html).not.toContain("X-Amz-Signature");
+
+    expect(mdRes.status).toBe(200);
+    expect(mdRes.headers.get("content-type")).toContain("text/markdown");
+    const md = await mdRes.text();
+    expect(md).toContain("## Official Government Sync Ledger");
+    expect(md).toContain("sha256:570500f5d4bf");
+
+    expect(negMdRes.status).toBe(200);
+    expect(negMdRes.headers.get("content-type")).toContain("text/markdown");
+
+    expect(jsonRes.status).toBe(200);
+    expect(jsonRes.headers.get("access-control-allow-origin")).toBe("*");
+    const json = (await jsonRes.json()) as {
+      coverage: { acute_hospitals: number; clinical_verified_facilities: number };
+      feeds: Array<{ job_type: string; source_sha256: string | null }>;
+    };
+    expect(json.coverage.acute_hospitals).toBe(455);
+    expect(json.coverage.clinical_verified_facilities).toBe(930);
+    expect(json.feeds[0]!.source_sha256).toBe("570500f5d4bf574e1234567890abcdef");
+
+    const facHtml = await facRes.text();
+    expect(facHtml).toContain("Verify this record &amp; official government sources");
+    expect(facHtml).toContain("https://www.ccld.dss.ca.gov/transparencyapi/api/FacilityDetail/312700311");
+    expect(facHtml).toContain("SACRAMENTO NORTH ASC");
+    expect(facHtml).toContain("(916) 263-4700");
+    expect(facHtml).toContain("Question a fact or spot an error?");
+    expect(facHtml).toContain('href="/sources"');
+
+    const facMd = await facMdRes.text();
+    expect(facMd).toContain("CDSS District Office:** SACRAMENTO NORTH ASC ((916) 263-4700)");
+    expect(facMd).toContain("https://californiaresidentialcarefacility.com/sources");
+
+    const sitemapXml = await sitemapRes.text();
+    expect(sitemapXml).toContain("https://californiaresidentialcarefacility.com/sources</loc>");
+  });
 });

@@ -52,6 +52,8 @@ export const ClinicalClearancesSchema = z.object({
   bedridden_capacity: z.number().int().nonnegative().nullable(),
   client_served_codes: z.array(z.string()),
   cdss_clearance_comments: z.string().nullable(),
+  district_office_name: z.string().nullable().optional(),
+  district_office_phone: z.string().nullable().optional(),
   verified_at: z.string(),
 });
 

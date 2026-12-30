@@ -49,6 +49,11 @@ export function renderFacilityMarkdown(
     `- **Licensee:** ${f.licensee ?? "Not listed"}`,
     `- **Administrator:** ${f.administrator ?? "Not listed"}`,
     `- **CDSS Regional Office:** ${f.regional_office ?? "Not listed"}`,
+    ...(f.clinical_clearances?.district_office_name
+      ? [
+          `- **CDSS District Office:** ${f.clinical_clearances.district_office_name}${f.clinical_clearances.district_office_phone ? ` (${f.clinical_clearances.district_office_phone})` : ""}`,
+        ]
+      : []),
   );
 
   if (f.clinical_clearances) {
@@ -145,8 +150,10 @@ export function renderFacilityMarkdown(
     "## Provenance & Machine Links",
     "",
     `- **Official CDSS Record:** ${f.provenance.source_url}`,
+    `- **Raw Official CDSS FacilityDetail JSON:** https://www.ccld.dss.ca.gov/transparencyapi/api/FacilityDetail/${f.cdss_facility_number}`,
     `- **Dataset Source:** ${f.provenance.dataset_source}`,
     `- **Last Verified:** ${f.provenance.last_verified_at}`,
+    `- **Data Sources & Methodology Ledger:** ${baseUrl}/sources ([.md](${baseUrl}/sources.md) | [JSON](${baseUrl}/api/v1/sources))`,
     `- **Canonical JSON API:** ${baseUrl}/api/v1/facilities/${f.cdss_facility_number}`,
     `- **Human Profile Page:** ${baseUrl}/facility/${f.cdss_facility_number}`,
     "",
@@ -177,6 +184,7 @@ export function renderLlmsTxt(baseUrl: string, summary: CountyCatalogSummary): s
 - [Search Facilities REST API](${baseUrl}/api/v1/facilities): Multi-constraint JSON search (PostGIS radius around lat/lng, city, or ZIP; capacity; zero Type A citations; Medi-Cal ALW; license status).
 - [Markdown Mirrors & Content Negotiation](${baseUrl}/facility/312700311.md): Append \`.md\` to any \`/facility/{id}\`, \`/city/{slug}\`, \`/county/{slug}\`, or \`/guides/{slug}\` URL — or send \`Accept: text/markdown\` — for a token-efficient Markdown dossier (~83% smaller than HTML).
 - [Statewide & County Stats API](${baseUrl}/api/v1/stats): Live regulatory and ALW breakdown statewide or by \`?county=Placer\`.
+- [Data Sources, SHA-256 Audit Ledger & Methodology](${baseUrl}/sources): Live verification ledger of all official CDSS, DHCS, CA HCAI, and U.S. Census feeds ([Markdown](${baseUrl}/sources.md) | [JSON](${baseUrl}/api/v1/sources)).
 - [Full Context Guide](${baseUrl}/llms-full.txt): Complete California RCFE regulatory definitions, Title 22 citation guide, and compliance guardrails.
 
 ## California Regulatory Guides (Live Data + Markdown Mirrors)

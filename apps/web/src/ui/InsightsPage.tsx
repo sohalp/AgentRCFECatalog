@@ -24,12 +24,15 @@ export function InsightsPage(props: { insights: StatewideInsightsSnapshot }) {
           <p class="lead" style="margin-bottom:0.5rem;">
             Live, accessible visual analysis of California&apos;s{" "}
             {t.licensed.toLocaleString("en-US")} actively licensed Residential Care Facilities for the Elderly (
-            {t.licensedBeds.toLocaleString("en-US")} beds), updated daily from official CDSS licensing and DHCS
-            Medi-Cal ALW records.
+            {t.licensedBeds.toLocaleString("en-US")} beds), compiled deterministically from official CDSS licensing,
+            DHCS Medi-Cal ALW, CA HCAI hospital, and U.S. Census (Vintage 2025 PopEst &amp; 2024 SAIPE) datasets.
           </p>
           <span class="badge badge-neutral mono">Data verified {syncedDate}</span>
         </div>
         <div class="actions-row">
+          <a class="btn-secondary" href="/sources">
+            Sources &amp; Audit
+          </a>
           <a class="btn-secondary" href="/insights.md">
             Markdown (.md)
           </a>

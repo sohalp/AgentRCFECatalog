@@ -5,6 +5,7 @@ import {
   getCanonicalFacilityByNumber,
   getCityCatalogSummaryBySlug,
   getCountyCatalogSummary,
+  getDataSourcesLedger,
   getDetailedFacilityProfile,
   getPeerBenchmarkTable,
   getStatewideInsights,
@@ -19,6 +20,7 @@ import {
   type CountyDemographicsRecord,
   type CreateFacilityClaimInput,
   type CreateFacilityClaimResult,
+  type DataSourcesLedger,
   type DetailedFacilityProfile,
   type FacilityComparisonResult,
   type FacilitySearchFilter,
@@ -52,6 +54,7 @@ export interface WebRepository {
   getCountyCatalogSummary(county?: string): Promise<CountyCatalogSummary>;
   getStatewideInsights(): Promise<StatewideInsightsSnapshot>;
   getPeerBenchmarkTable(): Promise<PeerBenchmarkTable>;
+  getDataSourcesLedger?(): Promise<DataSourcesLedger>;
   listTopCounties(limit?: number): Promise<CountyDirectoryEntry[]>;
   listActiveCities(limit?: number): Promise<CityDirectoryRow[]>;
   getCityCatalogSummaryBySlug(slug: string): Promise<CityCatalogSummary | null>;
@@ -122,6 +125,7 @@ export function createPostgresWebRepository(
   const cachedCountySummary = createBoundedTtlCache<CountyCatalogSummary>(ttlMs, 64);
   const cachedStatewideInsights = createBoundedTtlCache<StatewideInsightsSnapshot>(ttlMs, 2);
   const cachedPeerBenchmarks = createBoundedTtlCache<PeerBenchmarkTable>(ttlMs, 2);
+  const cachedDataSourcesLedger = createBoundedTtlCache<DataSourcesLedger>(ttlMs, 2);
   const cachedActiveCities = createBoundedTtlCache<CityDirectoryRow[]>(ttlMs, 4);
   const cachedTopCounties = createBoundedTtlCache<CountyDirectoryEntry[]>(ttlMs, 4);
   const cachedFacilityCount = createBoundedTtlCache<number>(ttlMs, 2);
@@ -138,6 +142,7 @@ export function createPostgresWebRepository(
     },
     getStatewideInsights: () => cachedStatewideInsights("statewide", () => getStatewideInsights(db)),
     getPeerBenchmarkTable: () => cachedPeerBenchmarks("peers", () => getPeerBenchmarkTable(db)),
+    getDataSourcesLedger: () => cachedDataSourcesLedger("sources", () => getDataSourcesLedger(db)),
     listActiveCities: (limit = 1000) =>
       cachedActiveCities(String(limit), () => listActiveCities(db, limit)),
     getCityCatalogSummaryBySlug: (slug) => getCityCatalogSummaryBySlug(db, slug),

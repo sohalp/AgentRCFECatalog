@@ -34,6 +34,12 @@ export function buildDatasetJsonLd(
     url: `${cleanBase}/`,
     license: "https://www.cdss.ca.gov/inforesources/community-care-licensing",
     isAccessibleForFree: true,
+    isBasedOn: [
+      "https://www.ccld.dss.ca.gov/carefacilitysearch/",
+      "https://www.dhcs.ca.gov/services/ltc/Pages/AssistedLivingWaiver.aspx",
+      "https://data.chhs.ca.gov/dataset/licensed-healthcare-facility-listing",
+      "https://www.census.gov/programs-surveys/popest.html",
+    ],
     creator: {
       "@type": "Organization",
       name: "California RCFE Catalog",

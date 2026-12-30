@@ -17,6 +17,13 @@ export function FacilityPage(props: {
   const fullAddr = [f.location.address, f.location.city, f.location.state, f.location.zip]
     .filter(Boolean)
     .join(", ");
+  const cdssDetailApiUrl = `https://www.ccld.dss.ca.gov/transparencyapi/api/FacilityDetail/${f.cdss_facility_number}`;
+  const discrepancyMailto = `mailto:claims@californiaresidentialcarefacility.com?subject=${encodeURIComponent(
+    `Data Discrepancy: ${f.name} (CDSS #${f.cdss_facility_number})`,
+  )}`;
+  const discrepancyIssueUrl = `https://github.com/sohalp/AgentRCFECatalog/issues/new?title=${encodeURIComponent(
+    `Data Discrepancy: CDSS #${f.cdss_facility_number} (${f.name})`,
+  )}`;
 
   return (
     <>
@@ -138,6 +145,74 @@ export function FacilityPage(props: {
             <span class="stat-note">{c.total_visits} total visits reported</span>
           </div>
         </div>
+
+        <details class="verify-drawer">
+          <summary class="verify-drawer-summary">
+            <span>Verify this record &amp; official government sources</span>
+            <span class="verify-drawer-hint mono">CDSS · DHCS · HCAI · Zero AI-generated facts</span>
+          </summary>
+          <div class="verify-drawer-body">
+            <p class="verify-drawer-lead">
+              Every figure on this page is parsed deterministically from official public California government
+              records (never AI-synthesized or pay-to-hide). Independently verify any detail directly at the source:
+            </p>
+            <dl class="verify-receipt-grid">
+              <dt>Licensing, Citations &amp; Visits</dt>
+              <dd>
+                California CDSS CCLD State CSV (verified{" "}
+                <span class="mono">{f.provenance.last_verified_at.slice(0, 10)}</span>) &middot;{" "}
+                <a href={f.provenance.source_url} rel="noopener noreferrer" target="_blank">
+                  Official CDSS Web Record &rarr;
+                </a>
+              </dd>
+              <dt>Clinical Clearances &amp; Waivers</dt>
+              <dd>
+                {f.clinical_clearances ? (
+                  <>
+                    CDSS FacilityDetail API (verified{" "}
+                    <span class="mono">{f.clinical_clearances.verified_at.slice(0, 10)}</span>) &middot;{" "}
+                    <a href={cdssDetailApiUrl} rel="noopener noreferrer" target="_blank">
+                      Raw Official CDSS JSON &rarr;
+                    </a>
+                  </>
+                ) : (
+                  <>
+                    Queued for CDSS FacilityDetail rolling sync &middot;{" "}
+                    <a href={f.provenance.source_url} rel="noopener noreferrer" target="_blank">
+                      Check live on CDSS &rarr;
+                    </a>
+                  </>
+                )}
+              </dd>
+              <dt>Medi-Cal ALW Status</dt>
+              <dd>
+                California DHCS Assisted Living Waiver GIS Roster &middot;{" "}
+                <a
+                  href="https://www.dhcs.ca.gov/services/ltc/Pages/AssistedLivingWaiver.aspx"
+                  rel="noopener noreferrer"
+                  target="_blank"
+                >
+                  Official DHCS ALW Portal &rarr;
+                </a>
+              </dd>
+              <dt>Nearest Hospitals &amp; ERs</dt>
+              <dd>
+                California HCAI / CHHS Licensed Healthcare Facility Listing &middot;{" "}
+                <a
+                  href="https://data.chhs.ca.gov/dataset/licensed-healthcare-facility-listing"
+                  rel="noopener noreferrer"
+                  target="_blank"
+                >
+                  Official CHHS Dataset &rarr;
+                </a>
+              </dd>
+            </dl>
+            <div class="verify-drawer-footer">
+              <a href="/sources">Live Sync Ledger, SHA-256 Checksums &amp; Methodology &rarr;</a>
+              <a href={discrepancyMailto}>Report a Discrepancy</a>
+            </div>
+          </div>
+        </details>
       </div>
 
       <div class="dossier-grid">
@@ -150,8 +225,11 @@ export function FacilityPage(props: {
               <h2 id="clinical-clearances-heading">CDSS Clinical Clearances &amp; Waivers</h2>
               <p style="margin-top:0;font-size:0.85rem;color:var(--ink-secondary);">
                 Parsed deterministically from official California CDSS FacilityDetail licensing records (verified{" "}
-                <span class="mono">{f.clinical_clearances.verified_at.slice(0, 10)}</span>). Always confirm current
-                bed availability and medical eligibility directly with the administrator.
+                <span class="mono">{f.clinical_clearances.verified_at.slice(0, 10)}</span>).{" "}
+                <a href={f.provenance.source_url} rel="noopener noreferrer" target="_blank">
+                  Verify on official CDSS page
+                </a>{" "}
+                and always confirm current bed availability and medical eligibility directly with the administrator.
               </p>
               <dl class="kv-list tabular" style="margin-bottom:0.75rem;">
                 <dt>Dementia / Memory Care</dt>
@@ -190,6 +268,16 @@ export function FacilityPage(props: {
               {f.clinical_clearances.cdss_clearance_comments ? (
                 <p style="margin:0;font-size:0.82rem;color:var(--ink-secondary);border-left:3px solid var(--border-strong);padding-left:0.65rem;">
                   <strong>Verbatim CDSS Note:</strong> {f.clinical_clearances.cdss_clearance_comments}
+                </p>
+              ) : null}
+              {f.clinical_clearances.client_served_codes.length > 0 ? (
+                <p class="source-footnote">
+                  Official CDSS Client Served codes:{" "}
+                  <span class="mono">{f.clinical_clearances.client_served_codes.join(", ")}</span> &middot;{" "}
+                  <a href={cdssDetailApiUrl} rel="noopener noreferrer" target="_blank">
+                    Inspect raw CDSS JSON
+                  </a>{" "}
+                  &middot; <a href="/sources#methodology">Parsing methodology</a>
                 </p>
               ) : null}
             </section>
@@ -247,6 +335,10 @@ export function FacilityPage(props: {
                   </ul>
                 </div>
               ) : null}
+              <p class="source-footnote">
+                Computed deterministically from official CDSS complaint, visit, and citation records — never
+                AI-generated. <a href="/sources#methodology">See calculation methodology</a>.
+              </p>
             </section>
           ) : null}
 
@@ -352,7 +444,16 @@ export function FacilityPage(props: {
             <section class="panel" aria-labelledby="hospitals-heading">
               <h2 id="hospitals-heading">Nearest Acute-Care Hospitals &amp; ERs</h2>
               <p style="margin-top:0;font-size:0.82rem;color:var(--ink-secondary);">
-                Straight-line PostGIS distance to active California General Acute Care Hospitals (CA HCAI).
+                Straight-line PostGIS distance (not live drive time) to active California General Acute Care
+                Hospitals from{" "}
+                <a
+                  href="https://data.chhs.ca.gov/dataset/licensed-healthcare-facility-listing"
+                  rel="noopener noreferrer"
+                  target="_blank"
+                >
+                  CA HCAI / CHHS Open Data
+                </a>
+                .
               </p>
               <ul class="citation-list" style="margin-bottom:0;">
                 {profile.nearestHospitals.map((h) => (
@@ -414,6 +515,10 @@ export function FacilityPage(props: {
                   </ul>
                 </>
               ) : null}
+              <p class="source-footnote">
+                Grouped strictly by exact normalized CDSS legal <code>Licensee</code> entity name.{" "}
+                <a href="/sources#methodology">See methodology &amp; LLC limits</a>.
+              </p>
             </section>
           ) : null}
 
@@ -440,6 +545,25 @@ export function FacilityPage(props: {
               <dd>{f.administrator ?? "Not listed"}</dd>
               <dt>Regional Office</dt>
               <dd class="mono">{f.regional_office ?? "Not listed"}</dd>
+              {f.clinical_clearances?.district_office_name ? (
+                <>
+                  <dt>CDSS District Office</dt>
+                  <dd>
+                    {f.clinical_clearances.district_office_name}
+                    {f.clinical_clearances.district_office_phone ? (
+                      <>
+                        {" · "}
+                        <a
+                          class="mono nowrap"
+                          href={`tel:${f.clinical_clearances.district_office_phone.replace(/[^\d+]/g, "")}`}
+                        >
+                          {f.clinical_clearances.district_office_phone}
+                        </a>
+                      </>
+                    ) : null}
+                  </dd>
+                </>
+              ) : null}
               <dt>Medi-Cal ALW</dt>
               <dd>{f.accepts_alw_medi_cal ? "Yes (DHCS Roster Matched)" : "No"}</dd>
               <dt>Coordinates</dt>
@@ -451,6 +575,23 @@ export function FacilityPage(props: {
               <dt>Last Verified</dt>
               <dd class="mono">{f.provenance.last_verified_at.slice(0, 10)}</dd>
             </dl>
+            <div class="provenance-dispute-box">
+              <strong>Question a fact or spot an error?</strong>
+              <p>
+                We mirror official state agency files daily without manual editing. Check live state records first,
+                or flag a parsing/sync bug:
+              </p>
+              <div class="card-footer-links">
+                <a href={f.provenance.source_url} rel="noopener noreferrer" target="_blank">
+                  Verify live on CDSS
+                </a>
+                <a href={discrepancyMailto}>Report discrepancy</a>
+                <a href={discrepancyIssueUrl} rel="noopener noreferrer" target="_blank">
+                  GitHub Issue
+                </a>
+                <a href="/sources#report">Sources &amp; Audit</a>
+              </div>
+            </div>
           </section>
 
           <section class="claim-card" aria-labelledby="claim-heading">
@@ -478,8 +619,9 @@ export function FacilityPage(props: {
             ) : (
               <>
                 <p style="font-size:0.875rem;color:var(--ink-secondary);margin-top:0.25rem;">
-                  California CDSS records show licensing and compliance history, never live bed openings, room rates,
-                  or specialty care capabilities (memory care, hospice waiver, awake night staff).
+                  California CDSS records show licensing, clinical clearances, and compliance history — never live
+                  open-bed availability, private-pay room rates, or daily staffing schedules (such as awake night
+                  staff).
                 </p>
                 <p style="font-size:0.85rem;color:var(--ink-primary);margin-bottom:0.85rem;">
                   <strong>Free Founding Operator Access &middot; $0 move-in commission:</strong> Share live open beds

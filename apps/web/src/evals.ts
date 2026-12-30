@@ -890,6 +890,77 @@ async function main(): Promise<void> {
       }),
     );
 
+    // -----------------------------------------------------------------------
+    // Eval 14: Live Source Verification Ledger, SHA-256 Audit & Inline Proof
+    // -----------------------------------------------------------------------
+    results.push(
+      await runEval("14_source_provenance_and_verification", async () => {
+        const [sourcesHtmlRes, sourcesMdRes, sourcesJsonRes, anselHtmlRes] = await Promise.all([
+          fetch(`${baseUrl}/sources`),
+          fetch(`${baseUrl}/sources.md`),
+          fetch(`${baseUrl}/api/v1/sources`),
+          fetch(`${baseUrl}/facility/312700574`),
+        ]);
+        assert.equal(sourcesHtmlRes.status, 200);
+        assert.equal(sourcesMdRes.status, 200);
+        assert.equal(sourcesJsonRes.status, 200);
+        assert.equal(anselHtmlRes.status, 200);
+
+        const [sourcesHtml, sourcesMd, anselHtml] = await Promise.all([
+          sourcesHtmlRes.text(),
+          sourcesMdRes.text(),
+          anselHtmlRes.text(),
+        ]);
+        const sourcesJson = (await sourcesJsonRes.json()) as {
+          coverage: {
+            total_facilities: number;
+            clinical_verified_facilities: number;
+            acute_hospitals: number;
+            counties_demographics: number;
+          };
+          feeds: Array<{
+            job_type: string;
+            official_portal_url: string;
+            last_succeeded_at: string | null;
+            source_sha256: string | null;
+          }>;
+        };
+
+        assert.equal(sourcesJson.feeds.length, 6, `Expected 6 official feeds, got ${sourcesJson.feeds.length}`);
+        assert.ok(sourcesJson.coverage.clinical_verified_facilities >= 900, "Expected >=900 verified clinical facilities");
+        assert.ok(sourcesJson.coverage.acute_hospitals >= 400, "Expected >=400 CA HCAI hospitals");
+        assert.equal(sourcesJson.coverage.counties_demographics, 58);
+
+        const cdssFeed = sourcesJson.feeds.find((f) => f.job_type === "cdss_csv");
+        assert.ok(cdssFeed && cdssFeed.last_succeeded_at && cdssFeed.source_sha256, "Missing live CDSS CSV audit run");
+        assert.ok(!JSON.stringify(sourcesJson).includes("X-Amz-Signature"), "Signed S3 URL leaked in /api/v1/sources");
+
+        assert.ok(sourcesHtml.includes("Live Official Government Sync Ledger"), "Missing ledger heading on /sources");
+        assert.ok(sourcesHtml.includes("Spot a Discrepancy or Question a Record?"), "Missing discrepancy box on /sources");
+        assert.ok(sourcesMd.includes("## Official Government Sync Ledger"), "Missing ledger in /sources.md");
+
+        assert.ok(
+          anselHtml.includes("Verify this record &amp; official government sources"),
+          "Missing inline verification drawer on /facility/312700574",
+        );
+        assert.ok(
+          anselHtml.includes("Question a fact or spot an error?"),
+          "Missing discrepancy box in sidebar on /facility/312700574",
+        );
+        assert.ok(
+          anselHtml.includes("SACRAMENTO NORTH ASC"),
+          "Missing CDSS District Office on verified facility /facility/312700574",
+        );
+
+        return {
+          officialFeedsCount: sourcesJson.feeds.length,
+          clinicalVerifiedFacilities: sourcesJson.coverage.clinical_verified_facilities,
+          cdssCsvShaPrefix: cdssFeed.source_sha256.slice(0, 12),
+          districtOfficeVerified: "SACRAMENTO NORTH ASC",
+        };
+      }),
+    );
+
     const passedCount = results.filter((r) => r.passed).length;
     console.log(
       JSON.stringify(

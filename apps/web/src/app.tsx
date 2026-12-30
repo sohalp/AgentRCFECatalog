@@ -16,6 +16,7 @@ import {
 import { buildRegulatoryGuides, renderGuideMarkdown } from "./agent/guides.js";
 import { renderCompareMarkdown } from "./agent/compare-markdown.js";
 import { renderInsightsMarkdown } from "./agent/insights-markdown.js";
+import { renderSourcesMarkdown } from "./agent/sources-markdown.js";
 import {
   renderCityMarkdown,
   renderCountyMarkdown,
@@ -50,6 +51,7 @@ import { GuideDetailPage, GuidesIndexPage } from "./ui/GuidesPage.js";
 import { HomePage } from "./ui/HomePage.js";
 import { InsightsPage } from "./ui/InsightsPage.js";
 import { PrivacyPage, SupportPage, TermsPage } from "./ui/LegalPages.js";
+import { SourcesPage } from "./ui/SourcesPage.js";
 import { Layout } from "./ui/Layout.js";
 import { MAP_CLIENT_JS } from "./ui/map-client.js";
 import { MapExplorerPage } from "./ui/MapExplorerPage.js";
@@ -242,6 +244,8 @@ export function createWebApp(repo: WebRepository, options: CreateWebAppOptions =
         privacy: "/privacy",
         terms: "/terms",
         support: "/support",
+        sources: "/sources",
+        sources_api: "/api/v1/sources",
         mcp: "/mcp",
         mcp_server_card: "/.well-known/mcp/server-card.json",
         agent_card: "/.well-known/agent-card.json",
@@ -328,6 +332,111 @@ export function createWebApp(repo: WebRepository, options: CreateWebAppOptions =
       </Layout>,
     );
   });
+
+  // Live Data Sources, Provenance Audit Ledger & Methodology (/sources, /sources.md, /api/v1/sources)
+  const loadDataSourcesLedger = async () => {
+    if (repo.getDataSourcesLedger) {
+      return repo.getDataSourcesLedger();
+    }
+    const summary = await repo.getCountyCatalogSummary();
+    return {
+      generatedAt: new Date().toISOString(),
+      coverage: {
+        totalFacilities: summary.totals.totalFacilities,
+        licensedFacilities: summary.totals.licensed,
+        clinicalVerifiedFacilities: 0,
+        alwLicensedFacilities: summary.totals.alwLicensed,
+        geocodedFacilities: summary.totals.geocoded,
+        acuteHospitals: 0,
+        countiesDemographics: 0,
+      },
+      feeds: [
+        {
+          jobType: "cdss_csv" as const,
+          agency: "California Department of Social Services (CDSS CCLD)",
+          datasetName: "RCFE Facility Roster, Licensing Status, Visits, Citations & Complaints CSV",
+          officialPortalUrl: "https://www.ccld.dss.ca.gov/carefacilitysearch/",
+          cadence: "Daily automated sync (GitHub Actions)",
+          scopeNote: "Official California CDSS RCFE licensing and compliance dataset.",
+          lastSucceededAt: summary.lastSuccessfulSyncAt,
+          sourceFilename: null,
+          sourceSha256: null,
+          recordsRead: summary.totals.totalFacilities,
+        },
+      ],
+    };
+  };
+
+  app.get("/api/v1/sources", async (c) => {
+    const baseUrl = resolveBaseUrl(c.req.url, options.baseUrl);
+    const ledger = await loadDataSourcesLedger();
+    c.header("Access-Control-Allow-Origin", "*");
+    c.header("Cache-Control", "public, max-age=300, s-maxage=86400, stale-while-revalidate=86400");
+    return c.json({
+      independent_directory_notice:
+        "California RCFE Catalog is an independent public-data directory synced from official California and U.S. government sources. It is not affiliated with or endorsed by the State of California.",
+      deterministic_guarantee:
+        "All licensing statuses, Title 22 citation notes, clinical clearances, hospital distances, and county demographics are parsed deterministically from official government records — never LLM-generated.",
+      methodology_url: `${baseUrl}/sources`,
+      markdown_url: `${baseUrl}/sources.md`,
+      open_source_repo: "https://github.com/sohalp/AgentRCFECatalog",
+      generated_at: ledger.generatedAt,
+      coverage: {
+        total_facilities: ledger.coverage.totalFacilities,
+        licensed_facilities: ledger.coverage.licensedFacilities,
+        clinical_verified_facilities: ledger.coverage.clinicalVerifiedFacilities,
+        alw_licensed_facilities: ledger.coverage.alwLicensedFacilities,
+        geocoded_facilities: ledger.coverage.geocodedFacilities,
+        acute_hospitals: ledger.coverage.acuteHospitals,
+        counties_demographics: ledger.coverage.countiesDemographics,
+      },
+      feeds: ledger.feeds.map((f) => ({
+        job_type: f.jobType,
+        agency: f.agency,
+        dataset_name: f.datasetName,
+        official_portal_url: f.officialPortalUrl,
+        cadence: f.cadence,
+        scope_note: f.scopeNote,
+        last_succeeded_at: f.lastSucceededAt,
+        source_filename: f.sourceFilename,
+        source_sha256: f.sourceSha256,
+        records_read: f.recordsRead,
+      })),
+    });
+  });
+
+  const serveSources = async (c: Context, explicitMarkdown: boolean) => {
+    const baseUrl = resolveBaseUrl(c.req.url, options.baseUrl);
+    const wantsMarkdown = explicitMarkdown || prefersMarkdown(c.req.header("accept"));
+    const [ledger, summary] = await Promise.all([
+      loadDataSourcesLedger(),
+      wantsMarkdown ? Promise.resolve(null) : repo.getCountyCatalogSummary(),
+    ]);
+
+    c.header("Cache-Control", "public, max-age=300, s-maxage=86400, stale-while-revalidate=86400");
+    c.header("Vary", "Accept");
+    c.header("Link", `<${baseUrl}/sources.md>; rel="alternate"; type="text/markdown"`);
+
+    if (wantsMarkdown) {
+      c.header("Content-Type", "text/markdown; charset=utf-8");
+      return c.body(renderSourcesMarkdown(ledger, baseUrl));
+    }
+
+    return c.html(
+      <Layout
+        title="Data Sources, Provenance & Methodology — California RCFE Catalog"
+        description="Live audit ledger of official California CDSS, DHCS Medi-Cal ALW, CA HCAI hospital, and U.S. Census datasets powering California RCFE Catalog, with SHA-256 checksums, deterministic methodology, and discrepancy verification."
+        canonicalUrl={`${baseUrl}/sources`}
+        markdownAlternateUrl={`${baseUrl}/sources.md`}
+        jsonLdBlocks={summary ? [buildDatasetJsonLd(baseUrl, summary)] : undefined}
+        lastSyncedDate={summary?.lastSuccessfulSyncAt ? summary.lastSuccessfulSyncAt.slice(0, 10) : undefined}
+      >
+        <SourcesPage ledger={ledger} baseUrl={baseUrl} />
+      </Layout>,
+    );
+  };
+  app.get("/sources", (c) => serveSources(c, false));
+  app.get("/sources.md", (c) => serveSources(c, true));
 
   // RFC 9727 API Catalog (/.well-known/api-catalog)
   app.get("/.well-known/api-catalog", (c) => {
