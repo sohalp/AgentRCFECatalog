@@ -48,6 +48,9 @@ const ALLOWED_CACHE_QUERY_PARAMS = new Set([
   "alw_only",
   "zero_type_a",
   "max_type_b",
+  "dementia_only",
+  "hospice_only",
+  "non_ambulatory_only",
   "sort_by",
   "limit",
   "offset",
@@ -61,6 +64,9 @@ const CASE_INSENSITIVE_CACHE_PARAMS = new Set([
   "scope",
   "alw_only",
   "zero_type_a",
+  "dementia_only",
+  "hospice_only",
+  "non_ambulatory_only",
   "sort_by",
 ]);
 

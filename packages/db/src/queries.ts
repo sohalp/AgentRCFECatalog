@@ -50,6 +50,9 @@ export interface FacilitySearchFilter {
   alwOnly?: boolean;
   zeroTypeA?: boolean;
   maxTypeB?: number;
+  dementiaOnly?: boolean;
+  hospiceOnly?: boolean;
+  nonAmbulatoryOnly?: boolean;
   sortBy?: FacilitySortBy;
   limit?: number;
   offset?: number;
@@ -316,6 +319,15 @@ const CANONICAL_FACILITY_COLUMNS = {
   inconclusiveAllegations: facilities.inconclusiveAllegations,
   unsubstantiatedAllegations: facilities.unsubstantiatedAllegations,
   lastVerifiedAt: facilities.lastVerifiedAt,
+  dementiaCareCleared: facilities.dementiaCareCleared,
+  delayedEgressApproved: facilities.delayedEgressApproved,
+  hospiceWaiverApproved: facilities.hospiceWaiverApproved,
+  hospiceWaiverCapacity: facilities.hospiceWaiverCapacity,
+  nonAmbulatoryCapacity: facilities.nonAmbulatoryCapacity,
+  bedriddenCapacity: facilities.bedriddenCapacity,
+  cdssClientServedCodes: facilities.cdssClientServedCodes,
+  cdssClearanceComments: facilities.cdssClearanceComments,
+  clinicalVerifiedAt: facilities.clinicalVerifiedAt,
 } as const;
 
 type CanonicalFacilityDbRow = {
@@ -866,6 +878,15 @@ export async function searchFacilitiesPage(
     conditions.push(
       sql`(${facilities.inspectTypeB} + ${facilities.otherTypeB} + ${facilities.complaintTypeB}) <= ${filter.maxTypeB}`,
     );
+  }
+  if (filter.dementiaOnly) {
+    conditions.push(eq(facilities.dementiaCareCleared, true));
+  }
+  if (filter.hospiceOnly) {
+    conditions.push(eq(facilities.hospiceWaiverApproved, true));
+  }
+  if (filter.nonAmbulatoryOnly) {
+    conditions.push(sql`${facilities.nonAmbulatoryCapacity} > 0`);
   }
 
   const hasGeo = searchCenter !== null && filter.radiusMiles !== undefined;

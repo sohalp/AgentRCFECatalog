@@ -65,6 +65,23 @@ export function FacilityPage(props: {
               {f.accepts_alw_medi_cal ? (
                 <span class="badge badge-alw">Medi-Cal ALW Participating</span>
               ) : null}
+              {f.clinical_clearances?.dementia_care_cleared ? (
+                <span class="badge badge-licensed">Dementia Care Cleared</span>
+              ) : null}
+              {f.clinical_clearances?.hospice_waiver_approved ? (
+                <span class="badge badge-neutral">
+                  Hospice Waiver
+                  {f.clinical_clearances.hospice_waiver_capacity
+                    ? ` (${f.clinical_clearances.hospice_waiver_capacity})`
+                    : ""}
+                </span>
+              ) : null}
+              {f.clinical_clearances?.non_ambulatory_capacity &&
+              f.clinical_clearances.non_ambulatory_capacity > 0 ? (
+                <span class="badge badge-neutral tabular">
+                  {f.clinical_clearances.non_ambulatory_capacity} Non-Ambulatory Beds
+                </span>
+              ) : null}
             </div>
           </div>
 
@@ -127,6 +144,56 @@ export function FacilityPage(props: {
         <div>
           {benchmark ? <FacilityPeerBenchmarkCard profile={profile} benchmark={benchmark} /> : null}
           <FacilityInspectionTimeline profile={profile} />
+
+          {f.clinical_clearances ? (
+            <section class="panel" aria-labelledby="clinical-clearances-heading">
+              <h2 id="clinical-clearances-heading">CDSS Clinical Clearances &amp; Waivers</h2>
+              <p style="margin-top:0;font-size:0.85rem;color:var(--ink-secondary);">
+                Parsed deterministically from official California CDSS FacilityDetail licensing records (verified{" "}
+                <span class="mono">{f.clinical_clearances.verified_at.slice(0, 10)}</span>). Always confirm current
+                bed availability and medical eligibility directly with the administrator.
+              </p>
+              <dl class="kv-list tabular" style="margin-bottom:0.75rem;">
+                <dt>Dementia / Memory Care</dt>
+                <dd>
+                  {f.clinical_clearances.dementia_care_cleared
+                    ? f.clinical_clearances.delayed_egress_approved
+                      ? "Cleared (Delayed Egress / Secured Perimeter Approved)"
+                      : "Cleared (CDSS Code 983 / Licensing Clearance)"
+                    : "Not listed in CDSS clearances"}
+                </dd>
+                <dt>Hospice Waiver</dt>
+                <dd>
+                  {f.clinical_clearances.hospice_waiver_approved
+                    ? f.clinical_clearances.hospice_waiver_capacity !== null
+                      ? `Approved (up to ${f.clinical_clearances.hospice_waiver_capacity} residents)`
+                      : "Approved (capacity not specified)"
+                    : "Not listed in CDSS clearances"}
+                </dd>
+                <dt>Non-Ambulatory Clearance</dt>
+                <dd>
+                  {f.clinical_clearances.non_ambulatory_capacity !== null
+                    ? f.clinical_clearances.non_ambulatory_capacity > 0
+                      ? `Up to ${f.clinical_clearances.non_ambulatory_capacity} beds`
+                      : "Ambulatory only (0 non-ambulatory)"
+                    : "Not specified in CDSS comments"}
+                </dd>
+                <dt>Bedridden Clearance</dt>
+                <dd>
+                  {f.clinical_clearances.bedridden_capacity !== null
+                    ? f.clinical_clearances.bedridden_capacity > 0
+                      ? `Up to ${f.clinical_clearances.bedridden_capacity} beds`
+                      : "None (0 bedridden)"
+                    : "Not specified in CDSS comments"}
+                </dd>
+              </dl>
+              {f.clinical_clearances.cdss_clearance_comments ? (
+                <p style="margin:0;font-size:0.82rem;color:var(--ink-secondary);border-left:3px solid var(--border-strong);padding-left:0.65rem;">
+                  <strong>Verbatim CDSS Note:</strong> {f.clinical_clearances.cdss_clearance_comments}
+                </p>
+              ) : null}
+            </section>
+          ) : null}
 
           {profile.complianceSignals || (profile.repeatCitations && profile.repeatCitations.length > 0) ? (
             <section class="panel" aria-labelledby="signals-heading">

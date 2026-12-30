@@ -1,6 +1,10 @@
 import { syncRuns, type DbClient } from "@rcfe/db";
 import { and, desc, eq } from "drizzle-orm";
 import { sendAlert } from "./alerts.js";
+import {
+  syncCdssClinicalClearances,
+  type ClinicalSyncSummary,
+} from "./cdss/clinical.js";
 import { SchemaDriftError } from "./cdss/parser.js";
 import { syncCdssData, type CdssSyncSummary } from "./cdss/sync.js";
 import {
@@ -19,6 +23,7 @@ export interface DailySyncReport {
   geocode: GeocodeSyncSummary | null;
   hcai: HcaiSyncSummary | null;
   censusDemographics: CensusDemographicsSyncSummary | null;
+  clinicalClearances: ClinicalSyncSummary | null;
   durationMs: number;
 }
 
@@ -128,6 +133,7 @@ export async function runDailySync(
 
     let hcai: HcaiSyncSummary | null = null;
     let censusDemographics: CensusDemographicsSyncSummary | null = null;
+    let clinicalClearances: ClinicalSyncSummary | null = null;
     try {
       const enrichResult = await runEnrichmentSync(db, config, {
         bypassCache: options.bypassCache,
@@ -142,6 +148,24 @@ export async function runDailySync(
         severity: "warning",
         title: "RCFE enrichment sync (HCAI/Census) failed — core CDSS/DHCS sync succeeded",
         details: { fullRunId, error: enrichMsg },
+      });
+    }
+
+    try {
+      console.log("[4/4] Syncing CDSS clinical clearances (event-driven + rolling stale-TTL queue)...");
+      clinicalClearances = await syncCdssClinicalClearances(db, config, {
+        limit: config.CLINICAL_SYNC_BATCH_LIMIT,
+      });
+      console.log(
+        `      Clinical clearances complete: attempted=${clinicalClearances.attempted}, succeeded=${clinicalClearances.succeeded}, changed=${clinicalClearances.changed}, dementia=${clinicalClearances.dementiaClearedCount}, hospice=${clinicalClearances.hospiceWaiverCount} (eventDriven=${clinicalClearances.eventDrivenCount}, rolling=${clinicalClearances.rollingQueueCount})`,
+      );
+    } catch (clinErr) {
+      const clinMsg = clinErr instanceof Error ? clinErr.message : String(clinErr);
+      console.warn(`[clinical] Non-fatal CDSS clinical sync warning: ${clinMsg}`);
+      await sendAlert(config.ALERT_WEBHOOK_URL, {
+        severity: "warning",
+        title: "CDSS clinical clearance rolling sync failed — core sync succeeded",
+        details: { fullRunId, error: clinMsg },
       });
     }
 
@@ -163,6 +187,7 @@ export async function runDailySync(
           geocodeRunId: geocode?.syncRunId ?? null,
           hcaiRunId: hcai?.syncRunId ?? null,
           censusDemographicsRunId: censusDemographics?.syncRunId ?? null,
+          clinicalClearancesRunId: clinicalClearances?.syncRunId ?? null,
           durationMs,
         },
         finishedAt: new Date(),
@@ -181,7 +206,16 @@ export async function runDailySync(
       });
     }
 
-    return { fullRunId, cdss, dhcs, geocode, hcai, censusDemographics, durationMs };
+    return {
+      fullRunId,
+      cdss,
+      dhcs,
+      geocode,
+      hcai,
+      censusDemographics,
+      clinicalClearances,
+      durationMs,
+    };
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err);
     await db

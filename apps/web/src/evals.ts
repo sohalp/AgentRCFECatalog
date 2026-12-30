@@ -808,6 +808,13 @@ async function main(): Promise<void> {
         assert.equal(insightsRes.status, 200);
 
         const facApi = (await facApiRes.json()) as {
+          facility: {
+            clinical_clearances?: {
+              hospice_waiver_approved: boolean;
+              non_ambulatory_capacity: number | null;
+              verified_at: string;
+            };
+          };
           compliance_signals: { inspectionFreshness: string; daysSinceLastVisit: number | null } | null;
           repeat_citations: Array<{ baseSection: string; count: number }>;
           nearest_hospitals: Array<{ facilityName: string; distanceMiles: number; hasEmergencyDept: boolean }>;
@@ -825,6 +832,21 @@ async function main(): Promise<void> {
         const insightsHtml = await insightsRes.text();
 
         assert.ok(facApi.compliance_signals !== null, "Missing compliance_signals on facility API");
+        assert.ok(
+          facApi.facility.clinical_clearances !== undefined,
+          "Missing verified clinical_clearances on 312700311",
+        );
+        assert.equal(facApi.facility.clinical_clearances!.hospice_waiver_approved, true);
+        assert.equal(facApi.facility.clinical_clearances!.non_ambulatory_capacity, 6);
+        assert.ok(facHtml.includes("CDSS Clinical Clearances"), "Missing clinical clearances card in HTML");
+        assert.ok(facMd.includes("## CDSS Clinical Clearances & Waivers"), "Missing clinical clearances in Markdown");
+
+        const dementiaSearchRes = await fetch(
+          `${baseUrl}/api/v1/facilities?county=Placer&dementia_only=true&limit=10`,
+        );
+        assert.equal(dementiaSearchRes.status, 200);
+        const dementiaSearch = (await dementiaSearchRes.json()) as { total_matching: number };
+        assert.ok(dementiaSearch.total_matching >= 5, `Expected >=5 Placer dementia homes, got ${dementiaSearch.total_matching}`);
         assert.ok(
           facApi.nearest_hospitals.length >= 1,
           `Expected >=1 nearest HCAI hospital for 312700311, got ${facApi.nearest_hospitals.length}`,

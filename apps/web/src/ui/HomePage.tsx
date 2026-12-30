@@ -75,6 +75,9 @@ function buildPageUrl(params: ParsedSearchQuery, nextOffset: number): string {
   if (params.min_capacity !== undefined) sp.set("min_capacity", String(params.min_capacity));
   if (params.zero_type_a) sp.set("zero_type_a", "true");
   if (params.alw_only) sp.set("alw_only", "true");
+  if (params.dementia_only) sp.set("dementia_only", "true");
+  if (params.hospice_only) sp.set("hospice_only", "true");
+  if (params.non_ambulatory_only) sp.set("non_ambulatory_only", "true");
   if (params.sort_by) sp.set("sort_by", params.sort_by);
   if (params.limit !== undefined) sp.set("limit", String(params.limit));
   if (nextOffset > 0) sp.set("offset", String(nextOffset));
@@ -133,6 +136,12 @@ export function FacilityCard(props: { facility: CanonicalFacility; distanceMiles
             <StatusBadge status={f.license_status} />
             <span class="badge badge-neutral">{formatFacilityTypeShort(f.facility_type)}</span>
             {f.accepts_alw_medi_cal ? <span class="badge badge-alw">Medi-Cal ALW</span> : null}
+            {f.clinical_clearances?.dementia_care_cleared ? (
+              <span class="badge badge-licensed">Dementia Care</span>
+            ) : null}
+            {f.clinical_clearances?.hospice_waiver_approved ? (
+              <span class="badge badge-neutral">Hospice Waiver</span>
+            ) : null}
           </div>
         </div>
       </div>
@@ -355,6 +364,36 @@ export function HomePage(props: {
                       checked={Boolean(params.alw_only)}
                     />
                     Medi-Cal ALW participating only
+                  </label>
+                  <label class="checkbox-label" for="dementia_only">
+                    <input
+                      id="dementia_only"
+                      name="dementia_only"
+                      type="checkbox"
+                      value="true"
+                      checked={Boolean(params.dementia_only)}
+                    />
+                    Dementia / Memory Care cleared
+                  </label>
+                  <label class="checkbox-label" for="hospice_only">
+                    <input
+                      id="hospice_only"
+                      name="hospice_only"
+                      type="checkbox"
+                      value="true"
+                      checked={Boolean(params.hospice_only)}
+                    />
+                    Hospice Waiver approved
+                  </label>
+                  <label class="checkbox-label" for="non_ambulatory_only">
+                    <input
+                      id="non_ambulatory_only"
+                      name="non_ambulatory_only"
+                      type="checkbox"
+                      value="true"
+                      checked={Boolean(params.non_ambulatory_only)}
+                    />
+                    Non-Ambulatory beds
                   </label>
                 </div>
                 <div class="actions-row">

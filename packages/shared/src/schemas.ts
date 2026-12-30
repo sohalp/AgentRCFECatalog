@@ -43,6 +43,20 @@ export const ProvenanceSchema = z.object({
   last_verified_at: z.string(),
 });
 
+export const ClinicalClearancesSchema = z.object({
+  dementia_care_cleared: z.boolean(),
+  delayed_egress_approved: z.boolean(),
+  hospice_waiver_approved: z.boolean(),
+  hospice_waiver_capacity: z.number().int().nonnegative().nullable(),
+  non_ambulatory_capacity: z.number().int().nonnegative().nullable(),
+  bedridden_capacity: z.number().int().nonnegative().nullable(),
+  client_served_codes: z.array(z.string()),
+  cdss_clearance_comments: z.string().nullable(),
+  verified_at: z.string(),
+});
+
+export type ClinicalClearances = z.infer<typeof ClinicalClearancesSchema>;
+
 /**
  * Canonical Phase 1 Facility JSON schema aligned with the
  * California Agent-Friendly RCFE Directory architecture plan.
@@ -62,6 +76,7 @@ export const CanonicalFacilitySchema = z.object({
   phone: z.string().nullable(),
   regional_office: z.string().nullable(),
   location: FacilityLocationSchema,
+  clinical_clearances: ClinicalClearancesSchema.optional(),
   compliance_summary_reported: ComplianceSummarySchema,
   compliance_summary_3yr_complaints: z.object({
     complaints_logged: z.number().int().nonnegative(),

@@ -26,12 +26,17 @@ const DEFAULT_CENSUS_POPEST_URL =
 const DEFAULT_CENSUS_SAIPE_URL =
   "https://www2.census.gov/programs-surveys/saipe/datasets/2024/2024-state-and-county/est24all.txt";
 
+const DEFAULT_CDSS_DETAIL_API_BASE_URL =
+  "https://www.ccld.dss.ca.gov/transparencyapi/api/FacilityDetail";
+
 const EnvSchema = z.object({
   DATABASE_URL: z
     .string()
     .min(1)
     .default("postgres://rcfe:rcfe_local_dev@localhost:5432/rcfe_catalog"),
   CDSS_CSV_URL: z.string().url().default(DEFAULT_CDSS_URL),
+  CDSS_DETAIL_API_BASE_URL: z.string().url().default(DEFAULT_CDSS_DETAIL_API_BASE_URL),
+  CLINICAL_SYNC_BATCH_LIMIT: z.coerce.number().int().min(1).max(2500).default(150),
   DHCS_ALW_CSV_URL: z.string().url().default(DEFAULT_DHCS_ALW_URL),
   CENSUS_GEOCODER_URL: z.string().url().default(DEFAULT_CENSUS_URL),
   HCAI_PACKAGE_API_URL: z.string().url().default(DEFAULT_HCAI_PACKAGE_API_URL),

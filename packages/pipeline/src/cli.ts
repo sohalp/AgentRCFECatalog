@@ -6,6 +6,7 @@ import {
   searchFacilities,
 } from "@rcfe/db";
 import { normalizeFacilityNumber, type NormalizedLicenseStatus } from "@rcfe/shared";
+import { syncCdssClinicalClearances } from "./cdss/clinical.js";
 import { syncCdssData } from "./cdss/sync.js";
 import { syncCensusCountyDemographics } from "./census/sync.js";
 import { loadConfig, parseCountyFilter } from "./config.js";
@@ -69,6 +70,9 @@ Commands:
 
   sync-census [--no-cache]
       Sync only US Census California county senior population & SAIPE median income.
+
+  sync-clinical [--counties=SACRAMENTO,PLACER|ALL] [--limit=150] [--concurrency=3] [--delay-ms=150]
+      Sync official CDSS clinical clearances (Dementia, Delayed Egress, Hospice, Non-Ambulatory, Bedridden).
 
   geocode [--counties=SACRAMENTO,PLACER|ALL] [--limit=N] [--retry-unmatched]
       Run free US Census Batch Geocoder on pending facility addresses.
@@ -156,6 +160,19 @@ async function main(): Promise<void> {
       case "sync-census": {
         const summary = await syncCensusCountyDemographics(conn.db, config, {
           bypassCache: Boolean(flags["no-cache"]),
+        });
+        console.log(JSON.stringify(summary, null, 2));
+        break;
+      }
+
+      case "sync-clinical": {
+        const countiesRaw = asString(flags["counties"]);
+        const summary = await syncCdssClinicalClearances(conn.db, config, {
+          counties: countiesRaw ? parseCountyFilter(countiesRaw) : undefined,
+          limit: asNumber(flags["limit"]),
+          concurrency: asNumber(flags["concurrency"]),
+          delayMs: asNumber(flags["delay-ms"]),
+          eventDrivenOnly: Boolean(flags["event-driven-only"]),
         });
         console.log(JSON.stringify(summary, null, 2));
         break;

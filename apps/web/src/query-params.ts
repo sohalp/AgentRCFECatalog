@@ -68,6 +68,9 @@ export const SearchQueryParamsSchema = z
     max_type_b: OptionalInt.refine((v) => v === undefined || v >= 0, {
       message: "max_type_b must be >= 0",
     }),
+    dementia_only: OptionalBool,
+    hospice_only: OptionalBool,
+    non_ambulatory_only: OptionalBool,
     sort_by: z.preprocess((val) => {
       if (!val) return undefined;
       return val;
@@ -114,6 +117,9 @@ export function toFacilitySearchFilter(parsed: ParsedSearchQuery): FacilitySearc
     alwOnly: parsed.alw_only,
     zeroTypeA: parsed.zero_type_a,
     maxTypeB: parsed.max_type_b,
+    dementiaOnly: parsed.dementia_only,
+    hospiceOnly: parsed.hospice_only,
+    nonAmbulatoryOnly: parsed.non_ambulatory_only,
     sortBy: parsed.sort_by as FacilitySortBy | undefined,
     limit: parsed.limit ?? 20,
     offset: parsed.offset ?? 0,

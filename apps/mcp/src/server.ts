@@ -92,6 +92,18 @@ const SearchRcfesInputSchema = {
     .nonnegative()
     .optional()
     .describe("Maximum reported Type B (indirect risk) citations."),
+  dementia_only: z
+    .boolean()
+    .optional()
+    .describe("If true, return only facilities with verified CDSS Dementia / Memory Care clearance (code 983 or explicit CDSS clearance)."),
+  hospice_only: z
+    .boolean()
+    .optional()
+    .describe("If true, return only facilities with a verified CDSS Hospice Waiver."),
+  non_ambulatory_only: z
+    .boolean()
+    .optional()
+    .describe("If true, return only facilities with verified CDSS non-ambulatory bed clearance (> 0 beds)."),
   sort_by: z
     .enum(["distance", "cleanest_compliance", "capacity_asc", "capacity_desc", "name"])
     .optional()
@@ -193,6 +205,9 @@ export function createRcfeMcpServer(
         alwOnly: args.alw_only,
         zeroTypeA: args.zero_type_a,
         maxTypeB: args.max_type_b,
+        dementiaOnly: args.dementia_only,
+        hospiceOnly: args.hospice_only,
+        nonAmbulatoryOnly: args.non_ambulatory_only,
         sortBy: args.sort_by,
         limit: args.limit,
         offset: args.offset,

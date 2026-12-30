@@ -1575,5 +1575,12 @@ describe("@rcfe/web SSR, Agent Mirrors, OpenAPI 3.1 & Anti-Slop Contracts", () =
     const insightsRes = await enrichedApp.request("https://californiaresidentialcarefacility.com/insights");
     const insightsHtml = await insightsRes.text();
     expect(insightsHtml).toContain('data-map-lens="supply"');
+
+    // Home page exposes CDSS clinical clearance filter checkboxes
+    const homeRes = await enrichedApp.request("https://californiaresidentialcarefacility.com/");
+    const homeHtml = await homeRes.text();
+    expect(homeHtml).toContain('name="dementia_only"');
+    expect(homeHtml).toContain('name="hospice_only"');
+    expect(homeHtml).toContain('name="non_ambulatory_only"');
   });
 });

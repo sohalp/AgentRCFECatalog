@@ -49,6 +49,24 @@ export function renderFacilityMarkdown(
     `- **Licensee:** ${f.licensee ?? "Not listed"}`,
     `- **Administrator:** ${f.administrator ?? "Not listed"}`,
     `- **CDSS Regional Office:** ${f.regional_office ?? "Not listed"}`,
+  );
+
+  if (f.clinical_clearances) {
+    const cl = f.clinical_clearances;
+    lines.push(
+      "",
+      "## CDSS Clinical Clearances & Waivers",
+      "",
+      `- **Verified:** ${cl.verified_at.slice(0, 10)} (CDSS FacilityDetail API)`,
+      `- **Dementia / Memory Care Cleared:** ${cl.dementia_care_cleared ? "Yes" : "No"}${cl.delayed_egress_approved ? " (Delayed Egress / Secured Perimeter Approved)" : ""}`,
+      `- **Hospice Waiver:** ${cl.hospice_waiver_approved ? `Yes${cl.hospice_waiver_capacity !== null ? ` (up to ${cl.hospice_waiver_capacity} residents)` : ""}` : "Not listed"}`,
+      `- **Non-Ambulatory Beds:** ${cl.non_ambulatory_capacity !== null ? cl.non_ambulatory_capacity : "Not specified"}`,
+      `- **Bedridden Beds:** ${cl.bedridden_capacity !== null ? cl.bedridden_capacity : "Not specified"}`,
+      ...(cl.cdss_clearance_comments ? [`- **Verbatim CDSS Note:** ${cl.cdss_clearance_comments}`] : []),
+    );
+  }
+
+  lines.push(
     "",
     "## Compliance Summary",
     "",

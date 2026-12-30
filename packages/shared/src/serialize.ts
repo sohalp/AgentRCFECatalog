@@ -39,6 +39,15 @@ export interface FacilityRecordForSerialization {
   inconclusiveAllegations: number;
   unsubstantiatedAllegations: number;
   lastVerifiedAt: Date | string;
+  dementiaCareCleared?: boolean;
+  delayedEgressApproved?: boolean;
+  hospiceWaiverApproved?: boolean;
+  hospiceWaiverCapacity?: number | null;
+  nonAmbulatoryCapacity?: number | null;
+  bedriddenCapacity?: number | null;
+  cdssClientServedCodes?: string[];
+  cdssClearanceComments?: string | null;
+  clinicalVerifiedAt?: Date | string | null;
 }
 
 export interface CitationForSerialization {
@@ -88,6 +97,11 @@ export function serializeCanonicalFacility(
       ? facility.lastVerifiedAt.toISOString()
       : facility.lastVerifiedAt;
 
+  const clinicalVerifiedIso =
+    facility.clinicalVerifiedAt instanceof Date
+      ? facility.clinicalVerifiedAt.toISOString()
+      : (facility.clinicalVerifiedAt ?? null);
+
   return {
     cdss_facility_number: facility.cdssFacilityNumber,
     name: facility.name,
@@ -114,6 +128,23 @@ export function serializeCanonicalFacility(
       lat: facility.lat,
       lng: facility.lng,
     },
+    ...(clinicalVerifiedIso
+      ? {
+          clinical_clearances: {
+            dementia_care_cleared: Boolean(facility.dementiaCareCleared),
+            delayed_egress_approved: Boolean(facility.delayedEgressApproved),
+            hospice_waiver_approved: Boolean(facility.hospiceWaiverApproved),
+            hospice_waiver_capacity: facility.hospiceWaiverCapacity ?? null,
+            non_ambulatory_capacity: facility.nonAmbulatoryCapacity ?? null,
+            bedridden_capacity: facility.bedriddenCapacity ?? null,
+            client_served_codes: Array.isArray(facility.cdssClientServedCodes)
+              ? facility.cdssClientServedCodes
+              : [],
+            cdss_clearance_comments: facility.cdssClearanceComments ?? null,
+            verified_at: clinicalVerifiedIso,
+          },
+        }
+      : {}),
     compliance_summary_reported: {
       window_note: "CDSS CCLD rolling multi-year transparency reporting window (typically ~4-5 years)",
       type_a_citations: totalTypeA,
