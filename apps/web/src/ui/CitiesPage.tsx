@@ -171,6 +171,8 @@ export function CityDetailPage(props: {
         hits={page.hits}
         id="city-neighborhood-map"
         label={`${displayCity} Neighborhood Map`}
+        autoExpand
+        exploreMapHref={`/map?city=${encodedCity}`}
       />
 
       <div class="facility-list">

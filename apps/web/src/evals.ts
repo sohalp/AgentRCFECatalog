@@ -273,7 +273,7 @@ async function main(): Promise<void> {
         }
         assert.ok(css.includes("tabular-nums"), "Missing tabular-nums in CSS");
         assert.ok(css.includes("overflow-wrap: anywhere"), "Missing overflow-wrap mobile overflow guard in CSS");
-        assert.ok(css.includes("@media (max-width: 560px)"), "Missing mobile breakpoint in CSS");
+        assert.ok(/@media \(max-width:\s*(?:560|600)px\)/.test(css), "Missing mobile breakpoint in CSS");
         const countiesHtml = await (await fetch(`${baseUrl}/counties`)).text();
         assert.ok(!countiesHtml.includes("grid-template-columns:"), "Inline grid-template-columns overrides mobile media queries");
 
@@ -765,12 +765,27 @@ async function main(): Promise<void> {
         const cityPoints = extractMapPoints(cityHtml, "rocklin_city");
         const countyPoints = extractMapPoints(countyHtml, "placer_county");
 
+        const [mapPageRes, mapPointsRes, mapJsRes] = await Promise.all([
+          fetch(`${baseUrl}/map`),
+          fetch(`${baseUrl}/api/v1/map-points?scope=active`),
+          fetch(`${baseUrl}/assets/map.js`),
+        ]);
+        assert.equal(mapPageRes.status, 200);
+        assert.equal(mapPointsRes.status, 200);
+        assert.equal(mapJsRes.status, 200);
+        const mapPointsJson = (await mapPointsRes.json()) as { count: number; rows: unknown[][] };
+        const mapJsText = await mapJsRes.text();
+        assert.ok(mapPointsJson.count >= 8000, `Expected >=8000 active geocoded points, got ${mapPointsJson.count}`);
+        assert.ok(mapJsText.includes("https://tiles.openfreemap.org/styles/positron"), "Missing OpenFreeMap Positron style");
+        assert.ok(!mapJsText.includes("cartocdn.com"), "Legacy CARTO tile host should be removed");
+
         return {
           comparedFacilitiesVerified: gtCompare.facilities.length,
           rocklinSearchMappedPins: searchPoints,
           rocklinCityMappedPins: cityPoints,
           placerCountyMappedPins: countyPoints,
-          lazyLeafletVerified: true,
+          statewideInteractiveMapPoints: mapPointsJson.count,
+          openFreeMapVerified: true,
         };
       }),
     );

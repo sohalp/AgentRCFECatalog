@@ -135,6 +135,28 @@ function buildCountyMapEnhancementScript(containerId: string, defaultLens: Count
   var legendWrap = root.querySelector('[data-map-legend]');
   var subtitleEl = root.querySelector('[data-map-subtitle]');
   var readout = root.querySelector('[data-map-readout]');
+  var initialReadoutHtml = readout ? readout.innerHTML : '';
+  var lockedSlug = null;
+
+  function setLockedVisual(slug) {
+    shapes.forEach(function(el) {
+      if (slug && el.getAttribute('data-slug') === slug) el.classList.add('is-locked');
+      else el.classList.remove('is-locked');
+    });
+    var chips = root.querySelectorAll('[data-quick-county]');
+    chips.forEach(function(btn) {
+      var active = Boolean(slug && btn.getAttribute('data-quick-county') === slug);
+      btn.setAttribute('aria-pressed', active ? 'true' : 'false');
+      if (active) btn.classList.add('is-active');
+      else btn.classList.remove('is-active');
+    });
+  }
+
+  function clearLock() {
+    lockedSlug = null;
+    setLockedVisual(null);
+    if (readout && initialReadoutHtml) readout.innerHTML = initialReadoutHtml;
+  }
 
   function renderLegend(lens) {
     var cfg = meta[lens];
@@ -162,7 +184,7 @@ function buildCountyMapEnhancementScript(containerId: string, defaultLens: Count
     renderLegend(lens);
   }
 
-  function showCounty(el) {
+  function showCounty(el, isLocked) {
     if (!readout) return;
     var name = el.getAttribute('data-name') || '';
     var slug = el.getAttribute('data-slug') || '';
@@ -173,7 +195,9 @@ function buildCountyMapEnhancementScript(containerId: string, defaultLens: Count
     var zeroA = Number(el.getAttribute('data-zero-a') || '0');
     var cleanPct = licensed > 0 ? ((zeroA / licensed) * 100).toFixed(1) + '%' : 'N/A';
 
-    var html = '<h3 class="viz-readout-title">' + name + ' County</h3>'
+    var html = '<div class="viz-readout-top"><h3 class="viz-readout-title">' + name + ' County</h3>'
+      + (isLocked ? '<button type="button" class="viz-reset-lock" data-unlock-county>Statewide</button>' : '')
+      + '</div>'
       + '<p class="viz-readout-sub">Selected county licensing and compliance totals</p>'
       + '<dl class="viz-readout-grid tabular">'
       + '<div><dt>Actively Licensed</dt><dd>' + licensed.toLocaleString('en-US') + '</dd></div>'
@@ -185,11 +209,14 @@ function buildCountyMapEnhancementScript(containerId: string, defaultLens: Count
       html += '<div class="viz-readout-actions">'
         + '<a class="btn-primary" href="/county/' + slug + '">Browse ' + name + ' County</a>'
         + (alw > 0 ? '<a class="btn-secondary" href="/?county=' + encodeURIComponent(name.toUpperCase()) + '&alw_only=true">ALW Homes</a>' : '')
+        + '<a class="btn-secondary" href="/map?county=' + encodeURIComponent(name.toUpperCase()) + '">Pin Map</a>'
         + '</div>';
     } else {
       html += '<p class="viz-readout-empty">No CDSS-licensed RCFEs are currently recorded in ' + name + ' County.</p>';
     }
     readout.innerHTML = html;
+    var unlockBtn = readout.querySelector('[data-unlock-county]');
+    if (unlockBtn) unlockBtn.addEventListener('click', clearLock);
   }
 
   buttons.forEach(function(btn) {
@@ -200,18 +227,27 @@ function buildCountyMapEnhancementScript(containerId: string, defaultLens: Count
   });
 
   shapes.forEach(function(el) {
-    el.addEventListener('mouseenter', function() { showCounty(el); });
-    el.addEventListener('focus', function() { showCounty(el); });
+    el.addEventListener('mouseenter', function() {
+      if (!lockedSlug) showCounty(el, false);
+    });
+    el.addEventListener('focus', function() {
+      if (!lockedSlug) showCounty(el, false);
+    });
   });
 
   var quickBtns = root.querySelectorAll('[data-quick-county]');
   quickBtns.forEach(function(btn) {
     btn.addEventListener('click', function() {
       var slug = btn.getAttribute('data-quick-county');
+      if (lockedSlug === slug) {
+        clearLock();
+        return;
+      }
       var target = root.querySelector('[data-county-shape][data-slug="' + slug + '"]');
       if (target) {
-        showCounty(target);
-        target.focus();
+        lockedSlug = slug;
+        setLockedVisual(slug);
+        showCounty(target, true);
       }
     });
   });

@@ -15,12 +15,13 @@ export interface LayoutProps {
   lastSyncedDate?: string;
 }
 
-type NavKey = "search" | "compare" | "insights" | "cities" | "counties" | "guides";
+type NavKey = "search" | "map" | "compare" | "insights" | "cities" | "counties" | "guides";
 
 function resolveActiveNav(canonicalUrl: string): NavKey | null {
   try {
     const pathname = new URL(canonicalUrl).pathname;
     if (pathname === "/" || pathname === "") return "search";
+    if (pathname.startsWith("/map")) return "map";
     if (pathname.startsWith("/compare")) return "compare";
     if (pathname.startsWith("/insights")) return "insights";
     if (pathname.startsWith("/cities") || pathname.startsWith("/city/")) return "cities";
@@ -75,7 +76,7 @@ export function Layout(props: PropsWithChildren<LayoutProps>) {
           rel="stylesheet"
           href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;600&family=Public+Sans:wght@400;500;600;700&display=swap"
         />
-        <link rel="stylesheet" href="/assets/styles.css?v=6" />
+        <link rel="stylesheet" href="/assets/styles.css?v=7" />
         {jsonLdScripts}
         {webMcpScripts}
       </head>
@@ -121,6 +122,13 @@ export function Layout(props: PropsWithChildren<LayoutProps>) {
                 aria-current={activeNav === "search" ? "page" : undefined}
               >
                 Search
+              </a>
+              <a
+                href="/map"
+                class={activeNav === "map" ? "is-active" : undefined}
+                aria-current={activeNav === "map" ? "page" : undefined}
+              >
+                Map
               </a>
               <a
                 href="/compare"
@@ -178,6 +186,7 @@ export function Layout(props: PropsWithChildren<LayoutProps>) {
             <div class="footer-links-col">
               <nav class="footer-links-row" aria-label="Footer navigation">
                 <a href="/">Search Directory</a>
+                <a href="/map">Interactive Map</a>
                 <a href="/compare">Compare</a>
                 <a href="/insights">Data Atlas</a>
                 <a href="/cities">Cities</a>

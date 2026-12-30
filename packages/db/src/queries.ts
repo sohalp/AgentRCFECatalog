@@ -1290,3 +1290,175 @@ export async function createFacilityClaimRequest(
     phoneMatchesCdss,
   };
 }
+
+export interface MapPointRecord {
+  id: string;
+  name: string;
+  lat: number;
+  lng: number;
+  capacity: number | null;
+  facilityType: FacilityTypeCode;
+  licenseStatus: NormalizedLicenseStatus;
+  alw: boolean;
+  typeA: number;
+  typeB: number;
+  city: string | null;
+  county: string | null;
+  address: string | null;
+  zip: string | null;
+  phone: string | null;
+  distanceMiles?: number | null;
+}
+
+export interface MapPointsQueryOptions {
+  scope?: "active" | "all";
+  county?: string;
+  city?: string;
+  limit?: number;
+}
+
+/**
+ * Lightweight geospatial query returning only map-pin fields (no citation/complaint joins)
+ * for edge-cached /api/v1/map-points and the interactive /map explorer.
+ */
+export async function listGeocodedMapPoints(
+  db: QueryDbClient,
+  options: MapPointsQueryOptions = {},
+): Promise<MapPointRecord[]> {
+  const conditions: SQL[] = [
+    sql`${facilities.lat} IS NOT NULL`,
+    sql`${facilities.lng} IS NOT NULL`,
+    sql`${facilities.lat} BETWEEN 32.0 AND 42.5`,
+    sql`${facilities.lng} BETWEEN -125.0 AND -113.5`,
+  ];
+
+  const scope = options.scope ?? "active";
+  if (scope === "active") {
+    conditions.push(inArray(facilities.licenseStatus, ["Licensed", "Probation"]));
+  }
+
+  const normCounty = normalizeCounty(options.county);
+  if (normCounty) {
+    conditions.push(eq(facilities.county, normCounty));
+  }
+
+  if (options.city && options.city.trim().length > 0) {
+    conditions.push(sql`UPPER(${facilities.city}) = ${options.city.trim().toUpperCase()}`);
+  }
+
+  const limit = Math.min(Math.max(options.limit ?? 15000, 1), 20000);
+
+  const rows = await db
+    .select({
+      id: facilities.cdssFacilityNumber,
+      name: facilities.name,
+      lat: facilities.lat,
+      lng: facilities.lng,
+      capacity: facilities.capacity,
+      facilityType: facilities.facilityType,
+      licenseStatus: facilities.licenseStatus,
+      alw: facilities.acceptsAlwMediCal,
+      typeA: sql<number>`(${facilities.inspectTypeA} + ${facilities.otherTypeA} + ${facilities.complaintTypeA})::int`,
+      typeB: sql<number>`(${facilities.inspectTypeB} + ${facilities.otherTypeB} + ${facilities.complaintTypeB})::int`,
+      city: facilities.city,
+      county: facilities.county,
+      address: facilities.address,
+      zip: facilities.zip,
+      phone: facilities.phone,
+    })
+    .from(facilities)
+    .where(and(...conditions))
+    .orderBy(asc(facilities.name))
+    .limit(limit);
+
+  return rows
+    .filter((r) => r.lat !== null && r.lng !== null)
+    .map((r) => ({
+      id: r.id,
+      name: r.name,
+      lat: Number(Number(r.lat).toFixed(5)),
+      lng: Number(Number(r.lng).toFixed(5)),
+      capacity: r.capacity,
+      facilityType: r.facilityType as FacilityTypeCode,
+      licenseStatus: r.licenseStatus as NormalizedLicenseStatus,
+      alw: r.alw,
+      typeA: Number(r.typeA ?? 0),
+      typeB: Number(r.typeB ?? 0),
+      city: r.city,
+      county: r.county,
+      address: r.address,
+      zip: r.zip,
+      phone: r.phone,
+    }));
+}
+
+/**
+ * Returns nearby actively licensed/probation facilities within radiusMiles of a facility
+ * using the PostGIS GIST spatial index for the /facility/:id location map.
+ */
+export async function listNearbyGeocodedPeers(
+  db: QueryDbClient,
+  excludeFacilityNumber: string,
+  lat: number,
+  lng: number,
+  radiusMiles = 5,
+  limit = 12,
+): Promise<MapPointRecord[]> {
+  const excludeId = normalizeFacilityNumber(excludeFacilityNumber);
+  const radiusMeters = Math.min(Math.max(radiusMiles, 0.5), 25) * METERS_PER_MILE;
+  const maxRows = Math.min(Math.max(limit, 1), 30);
+
+  const distanceExpr = sql<number>`ST_Distance(${facilities.geom}, ST_SetSRID(ST_MakePoint(${lng}, ${lat}), 4326)::geography) / ${METERS_PER_MILE}`;
+
+  const rows = await db
+    .select({
+      id: facilities.cdssFacilityNumber,
+      name: facilities.name,
+      lat: facilities.lat,
+      lng: facilities.lng,
+      capacity: facilities.capacity,
+      facilityType: facilities.facilityType,
+      licenseStatus: facilities.licenseStatus,
+      alw: facilities.acceptsAlwMediCal,
+      typeA: sql<number>`(${facilities.inspectTypeA} + ${facilities.otherTypeA} + ${facilities.complaintTypeA})::int`,
+      typeB: sql<number>`(${facilities.inspectTypeB} + ${facilities.otherTypeB} + ${facilities.complaintTypeB})::int`,
+      city: facilities.city,
+      county: facilities.county,
+      address: facilities.address,
+      zip: facilities.zip,
+      phone: facilities.phone,
+      distanceMiles: distanceExpr,
+    })
+    .from(facilities)
+    .where(
+      and(
+        sql`${facilities.cdssFacilityNumber} <> ${excludeId}`,
+        inArray(facilities.licenseStatus, ["Licensed", "Probation"]),
+        sql`${facilities.geom} IS NOT NULL`,
+        sql`ST_DWithin(${facilities.geom}, ST_SetSRID(ST_MakePoint(${lng}, ${lat}), 4326)::geography, ${radiusMeters})`,
+      ),
+    )
+    .orderBy(asc(distanceExpr), asc(facilities.name))
+    .limit(maxRows);
+
+  return rows
+    .filter((r) => r.lat !== null && r.lng !== null)
+    .map((r) => ({
+      id: r.id,
+      name: r.name,
+      lat: Number(Number(r.lat).toFixed(5)),
+      lng: Number(Number(r.lng).toFixed(5)),
+      capacity: r.capacity,
+      facilityType: r.facilityType as FacilityTypeCode,
+      licenseStatus: r.licenseStatus as NormalizedLicenseStatus,
+      alw: r.alw,
+      typeA: Number(r.typeA ?? 0),
+      typeB: Number(r.typeB ?? 0),
+      city: r.city,
+      county: r.county,
+      address: r.address,
+      zip: r.zip,
+      phone: r.phone,
+      distanceMiles: r.distanceMiles !== null ? Number(Number(r.distanceMiles).toFixed(2)) : null,
+    }));
+}

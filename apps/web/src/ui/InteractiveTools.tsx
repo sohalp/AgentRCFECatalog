@@ -1,4 +1,5 @@
-import type { FacilitySearchHit, ResolvedSearchCenter } from "@rcfe/db";
+import type { FacilitySearchHit, MapPointRecord, ResolvedSearchCenter } from "@rcfe/db";
+import type { CanonicalFacility } from "@rcfe/shared";
 import { raw } from "hono/html";
 
 export interface MapPointPayload {
@@ -9,165 +10,15 @@ export interface MapPointPayload {
   status: string;
   alw: boolean;
   capacity: number | null;
+  facilityType?: string;
   typeA: number;
   typeB: number;
   city: string;
+  county?: string;
   address: string;
+  phone?: string;
   distanceMiles: number | null;
-}
-
-function buildNeighborhoodMapScript(panelId: string): string {
-  const safeId = JSON.stringify(panelId);
-  return `(function(){
-  var panel = document.getElementById(${safeId});
-  if (!panel) return;
-  var toggleBtn = panel.querySelector('[data-map-toggle]');
-  var bodyEl = panel.querySelector('[data-map-body]');
-  var canvasEl = panel.querySelector('[data-map-canvas]');
-  var dataScript = panel.querySelector('[data-rcfe-map-data]');
-  if (!toggleBtn || !bodyEl || !canvasEl || !dataScript) return;
-
-  var payload;
-  try { payload = JSON.parse(dataScript.textContent || '{}'); } catch (e) { return; }
-  var points = Array.isArray(payload.points) ? payload.points : [];
-  if (points.length === 0) return;
-
-  var initialized = false;
-
-  function markerStyle(p) {
-    var fill = '#116638';
-    if (p.status === 'Probation' || p.status === 'Closed') fill = '#9E1B1B';
-    else if (p.typeA > 0) fill = '#D97706';
-    var stroke = p.alw ? '#046B99' : '#FFFFFF';
-    var strokeWidth = p.alw ? 3 : 2;
-    return { fill: fill, stroke: stroke, strokeWidth: strokeWidth };
-  }
-
-  function esc(s) {
-    return String(s == null ? '' : s).replace(/[&<>"']/g, function(ch) {
-      return ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[ch] || ch;
-    });
-  }
-
-  function renderSvgFallback() {
-    var minLat = Infinity, maxLat = -Infinity, minLng = Infinity, maxLng = -Infinity;
-    points.forEach(function(p) {
-      if (p.lat < minLat) minLat = p.lat;
-      if (p.lat > maxLat) maxLat = p.lat;
-      if (p.lng < minLng) minLng = p.lng;
-      if (p.lng > maxLng) maxLng = p.lng;
-    });
-    var spanLat = Math.max(maxLat - minLat, 0.01);
-    var spanLng = Math.max(maxLng - minLng, 0.01);
-    var w = 680, h = 320, pad = 34;
-    var circles = points.map(function(p) {
-      var x = pad + ((p.lng - minLng) / spanLng) * (w - pad * 2);
-      var y = h - pad - ((p.lat - minLat) / spanLat) * (h - pad * 2);
-      var st = markerStyle(p);
-      return '<a href="/facility/' + esc(p.id) + '" aria-label="' + esc(p.name) + ' (' + p.typeA + ' Type A)">'
-        + '<circle cx="' + x.toFixed(1) + '" cy="' + y.toFixed(1) + '" r="7" fill="' + st.fill + '" stroke="' + st.stroke + '" stroke-width="' + st.strokeWidth + '">'
-        + '<title>' + esc(p.name) + ' — ' + (p.capacity ? p.capacity + ' beds, ' : '') + p.typeA + ' Type A, ' + p.typeB + ' Type B' + (p.alw ? ', Medi-Cal ALW' : '') + '</title>'
-        + '</circle></a>';
-    }).join('');
-    canvasEl.innerHTML = '<div class="viz-map-fallback"><svg viewBox="0 0 ' + w + ' ' + h + '" class="viz-svg-full" role="img" aria-label="Coordinate plot of ' + points.length + ' geocoded facilities">'
-      + '<rect x="0" y="0" width="' + w + '" height="' + h + '" fill="#F6FAFC" />'
-      + circles
-      + '</svg><p class="viz-card-note" style="margin:0.5rem 0 0;">Showing offline coordinate plot for ' + points.length + ' geocoded homes (click any pin to open its dossier).</p></div>';
-  }
-
-  function initLeafletMap() {
-    var L = window.L;
-    if (!L) { renderSvgFallback(); return; }
-    canvasEl.innerHTML = '';
-    var map = L.map(canvasEl, { scrollWheelZoom: false });
-    L.tileLayer('https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png', {
-      attribution: '&copy; OpenStreetMap contributors &copy; CARTO',
-      maxZoom: 18
-    }).addTo(map);
-
-    var latLngs = [];
-    if (payload.center && typeof payload.center.lat === 'number' && typeof payload.center.lng === 'number') {
-      if (payload.radiusMiles) {
-        L.circle([payload.center.lat, payload.center.lng], {
-          radius: payload.radiusMiles * 1609.344,
-          color: '#046B99',
-          weight: 1.5,
-          dashArray: '5 5',
-          fillColor: '#046B99',
-          fillOpacity: 0.06
-        }).addTo(map);
-      }
-    }
-
-    points.forEach(function(p) {
-      var st = markerStyle(p);
-      latLngs.push([p.lat, p.lng]);
-      var marker = L.circleMarker([p.lat, p.lng], {
-        radius: p.alw ? 8 : 7,
-        fillColor: st.fill,
-        color: st.stroke,
-        weight: st.strokeWidth,
-        opacity: 1,
-        fillOpacity: 0.92
-      }).addTo(map);
-
-      var popupHtml = '<div class="map-popup">'
-        + '<strong><a href="/facility/' + esc(p.id) + '">' + esc(p.name) + '</a></strong>'
-        + '<div class="map-popup-meta">' + esc(p.address || p.city) + '</div>'
-        + '<div class="map-popup-stats">'
-        + (p.capacity !== null ? esc(p.capacity) + ' beds · ' : '')
-        + 'Type A: <strong>' + esc(p.typeA) + '</strong> · Type B: ' + esc(p.typeB)
-        + (p.alw ? ' · <span style="color:#046B99;font-weight:700;">Medi-Cal ALW</span>' : '')
-        + (p.distanceMiles !== null ? ' · ' + esc(p.distanceMiles.toFixed(1)) + ' mi' : '')
-        + '</div>'
-        + '<div class="map-popup-links">'
-        + '<a href="/facility/' + esc(p.id) + '">Full dossier &rarr;</a>'
-        + '<a href="/compare?ids=' + esc(p.id) + '">Compare</a>'
-        + '</div></div>';
-      marker.bindPopup(popupHtml);
-    });
-
-    if (latLngs.length === 1) {
-      map.setView(latLngs[0], 13);
-    } else if (latLngs.length > 1) {
-      map.fitBounds(L.latLngBounds(latLngs), { padding: [28, 28], maxZoom: 14 });
-    }
-    setTimeout(function() { map.invalidateSize(); }, 80);
-  }
-
-  function loadAndInit() {
-    if (initialized) return;
-    initialized = true;
-    canvasEl.innerHTML = '<p class="viz-card-note" style="padding:1rem;">Loading neighborhood map…</p>';
-    if (window.L) { initLeafletMap(); return; }
-
-    if (!document.getElementById('rcfe-leaflet-css')) {
-      var link = document.createElement('link');
-      link.id = 'rcfe-leaflet-css';
-      link.rel = 'stylesheet';
-      link.href = 'https://unpkg.com/leaflet@1.9.4/dist/leaflet.css';
-      link.integrity = 'sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=';
-      link.crossOrigin = 'anonymous';
-      document.head.appendChild(link);
-    }
-    var script = document.createElement('script');
-    script.src = 'https://unpkg.com/leaflet@1.9.4/dist/leaflet.js';
-    script.integrity = 'sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=';
-    script.crossOrigin = 'anonymous';
-    script.onload = initLeafletMap;
-    script.onerror = renderSvgFallback;
-    document.head.appendChild(script);
-  }
-
-  toggleBtn.addEventListener('click', function() {
-    var expanded = toggleBtn.getAttribute('aria-expanded') === 'true';
-    var next = !expanded;
-    toggleBtn.setAttribute('aria-expanded', next ? 'true' : 'false');
-    toggleBtn.textContent = next ? 'Hide Neighborhood Map' : 'Show Neighborhood Map';
-    bodyEl.hidden = !next;
-    if (next) loadAndInit();
-  });
-})();`;
+  isPrimary?: boolean;
 }
 
 export function NeighborhoodMapPanel(props: {
@@ -176,6 +27,8 @@ export function NeighborhoodMapPanel(props: {
   radiusMiles?: number;
   id?: string;
   label?: string;
+  autoExpand?: boolean;
+  exploreMapHref?: string;
 }) {
   const points: MapPointPayload[] = [];
   for (const hit of props.hits) {
@@ -189,10 +42,13 @@ export function NeighborhoodMapPanel(props: {
       status: f.license_status,
       alw: f.accepts_alw_medi_cal,
       capacity: f.capacity,
+      facilityType: f.facility_type,
       typeA: f.compliance_summary_reported.type_a_citations,
       typeB: f.compliance_summary_reported.type_b_citations,
       city: f.location.city ?? "",
+      county: f.location.county ?? "",
       address: [f.location.address, f.location.city].filter(Boolean).join(", "),
+      phone: f.phone ?? "",
       distanceMiles: hit.distanceMiles,
     });
   }
@@ -200,6 +56,7 @@ export function NeighborhoodMapPanel(props: {
   if (points.length === 0) return null;
 
   const panelId = props.id ?? "neighborhood-map-panel";
+  const autoExpand = Boolean(props.autoExpand);
   const payload = {
     points,
     center: props.searchCenter
@@ -209,7 +66,13 @@ export function NeighborhoodMapPanel(props: {
   };
 
   return (
-    <section class="panel viz-map-toggle-panel" id={panelId} aria-label="Neighborhood facility map">
+    <section
+      class="panel viz-map-toggle-panel"
+      id={panelId}
+      data-rcfe-map="embedded"
+      data-map-autoload={autoExpand ? "true" : "false"}
+      aria-label="Neighborhood facility map"
+    >
       <div class="viz-map-toggle-bar">
         <div>
           <strong>{props.label ?? "Neighborhood Map View"}</strong>
@@ -217,22 +80,54 @@ export function NeighborhoodMapPanel(props: {
             {points.length} of {props.hits.length} displayed facilities have verified PostGIS coordinates
           </span>
         </div>
-        <button
-          type="button"
-          class="btn-secondary"
-          data-map-toggle
-          aria-expanded="false"
-          aria-controls={`${panelId}-body`}
-        >
-          Show Neighborhood Map
-        </button>
+        <div class="viz-map-bar-actions">
+          {props.exploreMapHref ? (
+            <a class="viz-chip-btn map-open-full-link" href={props.exploreMapHref}>
+              Open Full Map &rarr;
+            </a>
+          ) : null}
+          <button
+            type="button"
+            class="btn-secondary"
+            data-map-toggle
+            aria-expanded={autoExpand ? "true" : "false"}
+            aria-controls={`${panelId}-body`}
+          >
+            {autoExpand ? "Hide Map" : "Show Neighborhood Map"}
+          </button>
+        </div>
       </div>
 
-      <div id={`${panelId}-body`} class="viz-map-body" data-map-body hidden>
+      <div id={`${panelId}-body`} class="viz-map-body" data-map-body hidden={!autoExpand}>
+        <div class="map-embed-toolbar">
+          <div class="map-style-switch" role="group" aria-label="Basemap style">
+            <button
+              type="button"
+              class="map-style-btn is-active"
+              data-map-basemap="light"
+              aria-pressed="true"
+            >
+              Civic Light
+            </button>
+            <button
+              type="button"
+              class="map-style-btn"
+              data-map-basemap="streets"
+              aria-pressed="false"
+            >
+              Streets &amp; Parks
+            </button>
+          </div>
+          <button type="button" class="viz-chip-btn" data-map-fit>
+            Fit Pins
+          </button>
+        </div>
+
         <div class="viz-leaflet-canvas" data-map-canvas></div>
+
         <div class="viz-legend tabular" aria-label="Map pin legend">
           <span class="viz-legend-item">
-            <span class="viz-dot-swatch" style="background:#0F5132"></span>
+            <span class="viz-dot-swatch" style="background:#116638"></span>
             Licensed (0 Type A)
           </span>
           <span class="viz-legend-item">
@@ -240,11 +135,11 @@ export function NeighborhoodMapPanel(props: {
             Licensed (1+ Type A)
           </span>
           <span class="viz-legend-item">
-            <span class="viz-ring-swatch" style="border-color:#1E40AF;background:#0F5132"></span>
+            <span class="viz-ring-swatch" style="border-color:#046B99;background:#116638"></span>
             Medi-Cal ALW (blue ring)
           </span>
           <span class="viz-legend-item">
-            <span class="viz-dot-swatch" style="background:#991B1B"></span>
+            <span class="viz-dot-swatch" style="background:#9E1B1B"></span>
             Probation / Closed
           </span>
         </div>
@@ -253,7 +148,143 @@ export function NeighborhoodMapPanel(props: {
       {raw(
         `<script type="application/json" data-rcfe-map-data>${JSON.stringify(payload).replace(/</g, "\\u003c")}</script>`,
       )}
-      {raw(`<script>${buildNeighborhoodMapScript(panelId)}</script>`)}
+      <script src="/assets/map.js?v=1" defer></script>
+    </section>
+  );
+}
+
+export function FacilityLocationMap(props: {
+  facility: CanonicalFacility;
+  nearbyPeers?: ReadonlyArray<MapPointRecord>;
+}) {
+  const f = props.facility;
+  if (f.location.lat === null || f.location.lng === null) return null;
+
+  const fullAddress = [f.location.address, f.location.city, f.location.state, f.location.zip]
+    .filter(Boolean)
+    .join(", ");
+  const directionsUrl = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(
+    fullAddress || `${f.location.lat},${f.location.lng}`,
+  )}`;
+  const exploreUrl = `/map?lat=${f.location.lat.toFixed(5)}&lng=${f.location.lng.toFixed(5)}&zoom=13&focus=${encodeURIComponent(f.cdss_facility_number)}`;
+
+  const points: MapPointPayload[] = [
+    {
+      id: f.cdss_facility_number,
+      name: f.name,
+      lat: f.location.lat,
+      lng: f.location.lng,
+      status: f.license_status,
+      alw: f.accepts_alw_medi_cal,
+      capacity: f.capacity,
+      facilityType: f.facility_type,
+      typeA: f.compliance_summary_reported.type_a_citations,
+      typeB: f.compliance_summary_reported.type_b_citations,
+      city: f.location.city ?? "",
+      county: f.location.county ?? "",
+      address: [f.location.address, f.location.city].filter(Boolean).join(", "),
+      phone: f.phone ?? "",
+      distanceMiles: null,
+      isPrimary: true,
+    },
+    ...(props.nearbyPeers ?? []).map((peer) => ({
+      id: peer.id,
+      name: peer.name,
+      lat: peer.lat,
+      lng: peer.lng,
+      status: peer.licenseStatus,
+      alw: peer.alw,
+      capacity: peer.capacity,
+      facilityType: peer.facilityType,
+      typeA: peer.typeA,
+      typeB: peer.typeB,
+      city: peer.city ?? "",
+      county: peer.county ?? "",
+      address: [peer.address, peer.city].filter(Boolean).join(", "),
+      phone: peer.phone ?? "",
+      distanceMiles: peer.distanceMiles ?? null,
+      isPrimary: false,
+    })),
+  ];
+
+  const payload = {
+    points,
+    center: { lat: f.location.lat, lng: f.location.lng, label: f.name },
+    radiusMiles: null,
+  };
+  const nearbyCount = props.nearbyPeers?.length ?? 0;
+
+  return (
+    <section
+      class="panel facility-mini-map"
+      id="facility-location-map"
+      data-rcfe-map="facility"
+      data-map-autoload="true"
+      aria-labelledby="facility-map-heading"
+    >
+      <div class="facility-mini-map-head">
+        <div>
+          <h2 id="facility-map-heading">Neighborhood Location</h2>
+          <p class="facility-mini-map-sub tabular">
+            {nearbyCount > 0
+              ? `Shown with ${nearbyCount} nearest licensed home${nearbyCount === 1 ? "" : "s"} within 5 miles`
+              : "Verified PostGIS street coordinates"}
+          </p>
+        </div>
+        <div class="map-style-switch" role="group" aria-label="Basemap style">
+          <button
+            type="button"
+            class="map-style-btn is-active"
+            data-map-basemap="light"
+            aria-pressed="true"
+          >
+            Light
+          </button>
+          <button
+            type="button"
+            class="map-style-btn"
+            data-map-basemap="streets"
+            aria-pressed="false"
+          >
+            Streets
+          </button>
+        </div>
+      </div>
+
+      <div class="facility-mini-map-canvas" data-map-canvas></div>
+
+      <div class="viz-legend tabular" style="justify-content:flex-start;margin-top:0.65rem;" aria-label="Facility map legend">
+        <span class="viz-legend-item">
+          <span class="viz-dot-swatch" style="background:#046B99"></span>
+          This Facility
+        </span>
+        {nearbyCount > 0 ? (
+          <>
+            <span class="viz-legend-item">
+              <span class="viz-dot-swatch" style="background:#116638"></span>
+              Nearby (0 Type A)
+            </span>
+            <span class="viz-legend-item">
+              <span class="viz-dot-swatch" style="background:#D97706"></span>
+              Nearby (1+ Type A)
+            </span>
+          </>
+        ) : null}
+      </div>
+
+      <div class="facility-mini-map-actions">
+        <a class="btn-secondary" href={exploreUrl}>
+          Explore Nearby on Map &rarr;
+        </a>
+        <a class="btn-secondary" href={directionsUrl} target="_blank" rel="noopener noreferrer">
+          Directions
+        </a>
+      </div>
+
+      {raw(
+        `<script type="application/json" data-rcfe-map-data>${JSON.stringify(payload).replace(/</g, "\\u003c")}</script>`,
+      )}
+      <script src="/assets/map.js?v=1" defer></script>
     </section>
   );
 }
@@ -276,6 +307,7 @@ export function buildCompareTrayScript(): string {
 
   function writeList(items) {
     try { sessionStorage.setItem(STORAGE_KEY, JSON.stringify(items.slice(0, MAX_ITEMS))); } catch (e) {}
+    try { window.dispatchEvent(new CustomEvent('rcfe:compare-updated')); } catch (e) {}
   }
 
   function esc(s) {
@@ -363,6 +395,7 @@ export function buildCompareTrayScript(): string {
     syncUi();
   });
 
+  window.addEventListener('rcfe:compare-updated', syncUi);
   syncUi();
 })();`;
 }

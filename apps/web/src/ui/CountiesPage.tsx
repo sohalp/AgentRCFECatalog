@@ -134,6 +134,8 @@ export function CountyDetailPage(props: {
         hits={page.hits}
         id="county-neighborhood-map"
         label={`${props.countyName} County Facility Map`}
+        autoExpand
+        exploreMapHref={`/map?county=${encodeURIComponent(props.countyName)}`}
       />
 
       <div class="facility-list">

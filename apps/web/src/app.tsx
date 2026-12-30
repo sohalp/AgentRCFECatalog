@@ -51,6 +51,8 @@ import { HomePage } from "./ui/HomePage.js";
 import { InsightsPage } from "./ui/InsightsPage.js";
 import { PrivacyPage, SupportPage, TermsPage } from "./ui/LegalPages.js";
 import { Layout } from "./ui/Layout.js";
+import { MAP_CLIENT_JS } from "./ui/map-client.js";
+import { MapExplorerPage } from "./ui/MapExplorerPage.js";
 import { CA_FAVICON_SVG } from "./ui/CaIcons.js";
 import { DESIGN_SYSTEM_CSS } from "./ui/styles.js";
 
@@ -197,18 +199,24 @@ export function createWebApp(repo: WebRepository, options: CreateWebAppOptions =
     c.header("Permissions-Policy", "camera=(), microphone=(), geolocation=()");
     c.header(
       "Content-Security-Policy",
-      "default-src 'self'; script-src 'self' 'unsafe-inline' https://unpkg.com; style-src 'self' 'unsafe-inline' https://unpkg.com https://fonts.googleapis.com; img-src 'self' data: https://*.basemaps.cartocdn.com; connect-src 'self'; font-src 'self' https://fonts.gstatic.com; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'",
+      "default-src 'self'; script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net https://unpkg.com; style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net https://unpkg.com https://fonts.googleapis.com; img-src 'self' data: blob: https://tiles.openfreemap.org https://server.arcgisonline.com https://tile.openstreetmap.org; connect-src 'self' https://tiles.openfreemap.org; worker-src 'self' blob:; font-src 'self' https://fonts.gstatic.com; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'",
     );
     if (c.req.url.startsWith("https://")) {
       c.header("Strict-Transport-Security", "max-age=31536000; includeSubDomains");
     }
   });
 
-  // Static design-system CSS & cached lightweight SVG favicon (avoids noisy /favicon.ico 404s)
+  // Static design-system CSS, shared interactive map engine & lightweight SVG favicon
   app.get("/assets/styles.css", (c) => {
     c.header("Content-Type", "text/css; charset=utf-8");
     c.header("Cache-Control", "public, max-age=86400, s-maxage=86400");
     return c.body(DESIGN_SYSTEM_CSS);
+  });
+
+  app.get("/assets/map.js", (c) => {
+    c.header("Content-Type", "application/javascript; charset=utf-8");
+    c.header("Cache-Control", "public, max-age=86400, s-maxage=86400");
+    return c.body(MAP_CLIENT_JS);
   });
 
   app.get("/favicon.ico", (c) => {
@@ -225,6 +233,7 @@ export function createWebApp(repo: WebRepository, options: CreateWebAppOptions =
       version: "0.5.0",
       endpoints: {
         web: "/",
+        map: "/map",
         compare: "/compare",
         insights: "/insights",
         cities: "/cities",
@@ -238,6 +247,7 @@ export function createWebApp(repo: WebRepository, options: CreateWebAppOptions =
         agent_card: "/.well-known/agent-card.json",
         api_catalog: "/.well-known/api-catalog",
         api: "/api/v1/facilities",
+        map_points_api: "/api/v1/map-points",
         openapi: "/openapi.json",
         llms: "/llms.txt",
         sitemap: "/sitemap.xml",
@@ -550,7 +560,7 @@ export function createWebApp(repo: WebRepository, options: CreateWebAppOptions =
     const baseUrl = resolveBaseUrl(c.req.url, options.baseUrl);
     const summary = await repo.getCountyCatalogSummary();
     c.header("Content-Type", "text/plain; charset=utf-8");
-    c.header("Cache-Control", "public, max-age=300, s-maxage=14400, stale-while-revalidate=86400");
+    c.header("Cache-Control", "public, max-age=300, s-maxage=86400, stale-while-revalidate=86400");
     return c.body(renderLlmsTxt(baseUrl, summary));
   });
 
@@ -558,7 +568,7 @@ export function createWebApp(repo: WebRepository, options: CreateWebAppOptions =
     const baseUrl = resolveBaseUrl(c.req.url, options.baseUrl);
     const summary = await repo.getCountyCatalogSummary();
     c.header("Content-Type", "text/plain; charset=utf-8");
-    c.header("Cache-Control", "public, max-age=300, s-maxage=14400, stale-while-revalidate=86400");
+    c.header("Cache-Control", "public, max-age=300, s-maxage=86400, stale-while-revalidate=86400");
     return c.body(renderLlmsFullTxt(baseUrl, summary));
   });
 
@@ -601,7 +611,7 @@ export function createWebApp(repo: WebRepository, options: CreateWebAppOptions =
       getSafeWaitUntil(c),
     );
 
-    c.header("Cache-Control", "public, max-age=60, s-maxage=600, stale-while-revalidate=3600");
+    c.header("Cache-Control", "public, max-age=60, s-maxage=14400, stale-while-revalidate=86400");
     return c.json({
       total_matching: page.totalMatching,
       returned: page.hits.length,
@@ -647,7 +657,7 @@ export function createWebApp(repo: WebRepository, options: CreateWebAppOptions =
       getSafeWaitUntil(c),
     );
 
-    c.header("Cache-Control", "public, max-age=300, s-maxage=14400, stale-while-revalidate=86400");
+    c.header("Cache-Control", "public, max-age=300, s-maxage=86400, stale-while-revalidate=86400");
     return c.json({
       status_warning: profile.statusWarning,
       facility: profile.facility,
@@ -656,11 +666,75 @@ export function createWebApp(repo: WebRepository, options: CreateWebAppOptions =
     });
   });
 
+  // REST API v1: Compact edge-cached map points for interactive /map explorer
+  app.get("/api/v1/map-points", async (c) => {
+    const scopeParam = (c.req.query("scope") ?? "active").trim().toLowerCase();
+    const scope = scopeParam === "all" ? "all" : "active";
+    const county = c.req.query("county")?.trim().slice(0, 80) || undefined;
+    const city = c.req.query("city")?.trim().slice(0, 120) || undefined;
+
+    const points = repo.listGeocodedMapPoints
+      ? await repo.listGeocodedMapPoints({ scope, county, city })
+      : [];
+
+    const encodeType = (t: string): number =>
+      t === "RCFE_SMALL_BOARD_AND_CARE"
+        ? 0
+        : t === "RCFE_CONTINUING_CARE_RETIREMENT_COMMUNITY"
+          ? 2
+          : 1;
+    const encodeStatus = (s: string): number =>
+      s === "Licensed" ? 0 : s === "Probation" ? 1 : s === "Pending" ? 2 : 3;
+
+    const rows = points.map((p) => [
+      p.id,
+      p.name,
+      p.lat,
+      p.lng,
+      p.capacity,
+      encodeType(p.facilityType),
+      encodeStatus(p.licenseStatus),
+      p.alw ? 1 : 0,
+      p.typeA,
+      p.typeB,
+      p.city ?? "",
+      p.county ?? "",
+      p.address ?? "",
+      p.zip ?? "",
+      p.phone ?? "",
+    ]);
+
+    c.header("Cache-Control", "public, max-age=300, s-maxage=43200, stale-while-revalidate=86400");
+    return c.json({
+      version: 1,
+      scope,
+      count: rows.length,
+      fields: [
+        "id",
+        "name",
+        "lat",
+        "lng",
+        "capacity",
+        "facilityType",
+        "status",
+        "alw",
+        "typeA",
+        "typeB",
+        "city",
+        "county",
+        "address",
+        "zip",
+        "phone",
+      ],
+      rows,
+    });
+  });
+
   // REST API v1: Statewide or county stats
   app.get("/api/v1/stats", async (c) => {
     const county = c.req.query("county");
     const summary = await repo.getCountyCatalogSummary(county);
-    c.header("Cache-Control", "public, max-age=300, s-maxage=14400, stale-while-revalidate=86400");
+    c.header("Cache-Control", "public, max-age=300, s-maxage=86400, stale-while-revalidate=86400");
     return c.json({
       scope: summary.scopeCounty ? `${summary.scopeCounty} COUNTY, CA` : "STATEWIDE CALIFORNIA",
       last_cdss_sync_at: summary.lastSuccessfulSyncAt,
@@ -750,7 +824,7 @@ export function createWebApp(repo: WebRepository, options: CreateWebAppOptions =
       getSafeWaitUntil(c),
     );
 
-    c.header("Cache-Control", "public, max-age=300, s-maxage=14400, stale-while-revalidate=86400");
+    c.header("Cache-Control", "public, max-age=300, s-maxage=86400, stale-while-revalidate=86400");
     c.header("Vary", "Accept");
     c.header("Link", `<${baseUrl}/facility/${f.cdss_facility_number}.md>; rel="alternate"; type="text/markdown"`);
 
@@ -764,6 +838,10 @@ export function createWebApp(repo: WebRepository, options: CreateWebAppOptions =
     const benchmark = peerTable
       ? resolveFacilityPeerBenchmark(peerTable, f.location.county, f.capacity, f.facility_type)
       : undefined;
+    const nearbyPeers =
+      f.location.lat !== null && f.location.lng !== null && repo.listNearbyGeocodedPeers
+        ? await repo.listNearbyGeocodedPeers(f.cdss_facility_number, f.location.lat, f.location.lng, 5, 12)
+        : [];
 
     return c.html(
       <Layout
@@ -774,7 +852,7 @@ export function createWebApp(repo: WebRepository, options: CreateWebAppOptions =
         jsonLdBlocks={jsonLdBlocks}
         webMcpContracts={webMcpContracts}
       >
-        <FacilityPage profile={profile} benchmark={benchmark} />
+        <FacilityPage profile={profile} benchmark={benchmark} nearbyPeers={nearbyPeers} />
       </Layout>,
     );
   });
@@ -1116,7 +1194,7 @@ export function createWebApp(repo: WebRepository, options: CreateWebAppOptions =
   app.get("/cities", async (c) => {
     const baseUrl = resolveBaseUrl(c.req.url, options.baseUrl);
     const cities = await repo.listActiveCities(1000);
-    c.header("Cache-Control", "public, max-age=300, s-maxage=14400, stale-while-revalidate=86400");
+    c.header("Cache-Control", "public, max-age=300, s-maxage=86400, stale-while-revalidate=86400");
     return c.html(
       <Layout
         title="California Senior Care Homes (RCFEs) by City — California RCFE Catalog"
@@ -1178,7 +1256,7 @@ export function createWebApp(repo: WebRepository, options: CreateWebAppOptions =
       getSafeWaitUntil(c),
     );
 
-    c.header("Cache-Control", "public, max-age=300, s-maxage=14400, stale-while-revalidate=86400");
+    c.header("Cache-Control", "public, max-age=300, s-maxage=86400, stale-while-revalidate=86400");
     c.header("Vary", "Accept");
     c.header("Link", `<${baseUrl}/city/${summary.slug}.md>; rel="alternate"; type="text/markdown"`);
 
@@ -1206,7 +1284,7 @@ export function createWebApp(repo: WebRepository, options: CreateWebAppOptions =
     const baseUrl = resolveBaseUrl(c.req.url, options.baseUrl);
     const summary = await repo.getCountyCatalogSummary();
     const guides = buildRegulatoryGuides(summary);
-    c.header("Cache-Control", "public, max-age=300, s-maxage=14400, stale-while-revalidate=86400");
+    c.header("Cache-Control", "public, max-age=300, s-maxage=86400, stale-while-revalidate=86400");
     return c.html(
       <Layout
         title="California RCFE Licensing & Compliance Guides — California RCFE Catalog"
@@ -1257,7 +1335,7 @@ export function createWebApp(repo: WebRepository, options: CreateWebAppOptions =
       getSafeWaitUntil(c),
     );
 
-    c.header("Cache-Control", "public, max-age=300, s-maxage=14400, stale-while-revalidate=86400");
+    c.header("Cache-Control", "public, max-age=300, s-maxage=86400, stale-while-revalidate=86400");
     c.header("Vary", "Accept");
     c.header("Link", `<${baseUrl}/guides/${guide.slug}.md>; rel="alternate"; type="text/markdown"`);
 
@@ -1282,6 +1360,39 @@ export function createWebApp(repo: WebRepository, options: CreateWebAppOptions =
     );
   });
 
+  // Dedicated Full-Screen Interactive California Map Explorer (/map)
+  app.get("/map", async (c) => {
+    const baseUrl = resolveBaseUrl(c.req.url, options.baseUrl);
+    const summary = await repo.getCountyCatalogSummary();
+
+    analytics.capture(
+      "map_explorer_viewed",
+      {
+        channel: "html",
+        county: c.req.query("county") ?? null,
+        city: c.req.query("city") ?? null,
+        alw_only: c.req.query("alw_only") === "true",
+        zero_type_a: c.req.query("zero_type_a") === "true",
+      },
+      extractRequestMeta(c.req.raw.headers),
+      getSafeWaitUntil(c),
+    );
+
+    c.header("Cache-Control", "public, max-age=300, s-maxage=14400, stale-while-revalidate=86400");
+    return c.html(
+      <Layout
+        title="California Senior Care Interactive Map (RCFEs & Medi-Cal ALW) — California RCFE Catalog"
+        description={`Interactive map of ${summary.totals.geocoded.toLocaleString("en-US")} geocoded California Residential Care Facilities for the Elderly with live CDSS Type A/B citation filters, bed size tiers, and Medi-Cal ALW overlays.`}
+        canonicalUrl={`${baseUrl}/map`}
+        jsonLdBlocks={[buildDatasetJsonLd(baseUrl, summary)]}
+        fullBleedMain
+        lastSyncedDate={summary.lastSuccessfulSyncAt ? summary.lastSuccessfulSyncAt.slice(0, 10) : undefined}
+      >
+        <MapExplorerPage summary={summary} />
+      </Layout>,
+    );
+  });
+
   // California Senior Care Data Atlas (/insights and /insights.md + Accept: text/markdown)
   const serveInsights = async (c: Context, explicitMarkdown: boolean) => {
     const baseUrl = resolveBaseUrl(c.req.url, options.baseUrl);
@@ -1301,7 +1412,7 @@ export function createWebApp(repo: WebRepository, options: CreateWebAppOptions =
       getSafeWaitUntil(c),
     );
 
-    c.header("Cache-Control", "public, max-age=300, s-maxage=14400, stale-while-revalidate=86400");
+    c.header("Cache-Control", "public, max-age=300, s-maxage=86400, stale-while-revalidate=86400");
     c.header("Vary", "Accept");
     c.header("Link", `<${baseUrl}/insights.md>; rel="alternate"; type="text/markdown"`);
 
@@ -1358,7 +1469,7 @@ export function createWebApp(repo: WebRepository, options: CreateWebAppOptions =
       );
     }
 
-    c.header("Cache-Control", "public, max-age=300, s-maxage=3600, stale-while-revalidate=86400");
+    c.header("Cache-Control", "public, max-age=300, s-maxage=14400, stale-while-revalidate=86400");
     c.header("Vary", "Accept");
     c.header("Link", `<${mdAlternateUrl}>; rel="alternate"; type="text/markdown"`);
 
@@ -1390,7 +1501,7 @@ export function createWebApp(repo: WebRepository, options: CreateWebAppOptions =
   app.get("/counties", async (c) => {
     const baseUrl = resolveBaseUrl(c.req.url, options.baseUrl);
     const counties = await repo.listTopCounties(58);
-    c.header("Cache-Control", "public, max-age=300, s-maxage=14400, stale-while-revalidate=86400");
+    c.header("Cache-Control", "public, max-age=300, s-maxage=86400, stale-while-revalidate=86400");
     return c.html(
       <Layout
         title="California RCFEs by County — California RCFE Catalog"
@@ -1441,7 +1552,7 @@ export function createWebApp(repo: WebRepository, options: CreateWebAppOptions =
       );
     }
 
-    c.header("Cache-Control", "public, max-age=300, s-maxage=14400, stale-while-revalidate=86400");
+    c.header("Cache-Control", "public, max-age=300, s-maxage=86400, stale-while-revalidate=86400");
     c.header("Vary", "Accept");
     c.header("Link", `<${baseUrl}/county/${slug}.md>; rel="alternate"; type="text/markdown"`);
 
@@ -1482,7 +1593,7 @@ export function createWebApp(repo: WebRepository, options: CreateWebAppOptions =
     );
 
     if (wantsMarkdown) {
-      c.header("Cache-Control", "public, max-age=300, s-maxage=14400, stale-while-revalidate=86400");
+      c.header("Cache-Control", "public, max-age=300, s-maxage=86400, stale-while-revalidate=86400");
       c.header("Content-Type", "text/markdown; charset=utf-8");
       return c.body(renderLlmsTxt(baseUrl, summary));
     }
@@ -1523,7 +1634,7 @@ export function createWebApp(repo: WebRepository, options: CreateWebAppOptions =
       );
     }
 
-    c.header("Cache-Control", "public, max-age=60, s-maxage=600, stale-while-revalidate=3600");
+    c.header("Cache-Control", "public, max-age=60, s-maxage=14400, stale-while-revalidate=86400");
     return c.html(
       <Layout
         title="California RCFE Catalog — Verified CDSS Senior Care Licensing & Compliance"

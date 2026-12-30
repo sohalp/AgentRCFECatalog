@@ -10,6 +10,8 @@ import {
   getStatewideInsights,
   listActiveCities,
   listFacilitySitemapPage,
+  listGeocodedMapPoints,
+  listNearbyGeocodedPeers,
   searchFacilitiesPage,
   type CityCatalogSummary,
   type CityDirectoryRow,
@@ -20,6 +22,8 @@ import {
   type FacilityComparisonResult,
   type FacilitySearchFilter,
   type FacilitySearchPage,
+  type MapPointRecord,
+  type MapPointsQueryOptions,
   type PeerBenchmarkTable,
   type QueryDbClient,
   type StatewideInsightsSnapshot,
@@ -57,6 +61,14 @@ export interface WebRepository {
   createFacilityClaimRequest?(
     input: CreateFacilityClaimInput,
   ): Promise<CreateFacilityClaimResult>;
+  listGeocodedMapPoints?(options?: MapPointsQueryOptions): Promise<MapPointRecord[]>;
+  listNearbyGeocodedPeers?(
+    excludeFacilityNumber: string,
+    lat: number,
+    lng: number,
+    radiusMiles?: number,
+    limit?: number,
+  ): Promise<MapPointRecord[]>;
 }
 
 export function countyToSlug(county: string): string {
@@ -111,6 +123,7 @@ export function createPostgresWebRepository(
   const cachedActiveCities = createBoundedTtlCache<CityDirectoryRow[]>(ttlMs, 4);
   const cachedTopCounties = createBoundedTtlCache<CountyDirectoryEntry[]>(ttlMs, 4);
   const cachedFacilityCount = createBoundedTtlCache<number>(ttlMs, 2);
+  const cachedMapPoints = createBoundedTtlCache<MapPointRecord[]>(ttlMs, 16);
 
   return {
     searchFacilitiesPage: (filter) => searchFacilitiesPage(db, filter),
@@ -130,6 +143,17 @@ export function createPostgresWebRepository(
     listFacilitySitemapPage: (pageIndex, pageSize = 2000) =>
       listFacilitySitemapPage(db, pageIndex, pageSize),
     createFacilityClaimRequest: (input) => createFacilityClaimRequest(db, input),
+    listGeocodedMapPoints: (options = {}) => {
+      const key = [
+        options.scope ?? "active",
+        options.county?.trim().toUpperCase() ?? "",
+        options.city?.trim().toUpperCase() ?? "",
+        String(options.limit ?? 15000),
+      ].join("|");
+      return cachedMapPoints(key, () => listGeocodedMapPoints(db, options));
+    },
+    listNearbyGeocodedPeers: (excludeFacilityNumber, lat, lng, radiusMiles = 5, limit = 12) =>
+      listNearbyGeocodedPeers(db, excludeFacilityNumber, lat, lng, radiusMiles, limit),
     listTopCounties: (limit = 58) =>
       cachedTopCounties(String(limit), async () => {
         const rows = await db

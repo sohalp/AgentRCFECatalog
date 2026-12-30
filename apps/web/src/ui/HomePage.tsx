@@ -82,6 +82,23 @@ function buildPageUrl(params: ParsedSearchQuery, nextOffset: number): string {
   return qs ? `/?${qs}` : "/";
 }
 
+function buildExploreMapUrl(params: ParsedSearchQuery): string {
+  const sp = new URLSearchParams();
+  if (params.q) sp.set("q", params.q);
+  else if (params.city) sp.set("city", params.city);
+  else if (params.county) sp.set("county", params.county);
+  else if (params.zip) sp.set("zip", params.zip);
+  if (params.max_capacity === 6) sp.set("size", "small");
+  else if (params.min_capacity === 50) sp.set("size", "large");
+  if (params.zero_type_a) sp.set("zero_type_a", "true");
+  if (params.alw_only) sp.set("alw_only", "true");
+  if (params.license_status && params.license_status !== "Licensed") {
+    sp.set("status", params.license_status);
+  }
+  const qs = sp.toString();
+  return qs ? `/map?${qs}` : "/map";
+}
+
 export function FacilityCard(props: { facility: CanonicalFacility; distanceMiles: number | null }) {
   const f = props.facility;
   const c = f.compliance_summary_reported;
@@ -421,6 +438,8 @@ export function HomePage(props: {
                 searchCenter={page.searchCenter}
                 radiusMiles={params.radius_miles}
                 id="search-neighborhood-map"
+                autoExpand={Boolean(page.searchCenter || params.city || params.county || params.zip)}
+                exploreMapHref={buildExploreMapUrl(params)}
               />
               <div class="facility-list">
                 {page.hits.map((hit) => (

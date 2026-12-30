@@ -1,12 +1,14 @@
-import type { DetailedFacilityProfile, PeerBenchmarkStats } from "@rcfe/db";
+import type { DetailedFacilityProfile, MapPointRecord, PeerBenchmarkStats } from "@rcfe/db";
 import { countyToSlug } from "../repository.js";
 import { CaIcon } from "./CaIcons.js";
 import { FacilityInspectionTimeline, FacilityPeerBenchmarkCard } from "./FacilityVisuals.js";
 import { formatFacilityTypeShort, StatusBadge } from "./HomePage.js";
+import { FacilityLocationMap } from "./InteractiveTools.js";
 
 export function FacilityPage(props: {
   profile: DetailedFacilityProfile;
   benchmark?: PeerBenchmarkStats;
+  nearbyPeers?: ReadonlyArray<MapPointRecord>;
 }) {
   const { profile, benchmark } = props;
   const f = profile.facility;
@@ -222,6 +224,8 @@ export function FacilityPage(props: {
         </div>
 
         <aside aria-label="Licensing details and provenance">
+          <FacilityLocationMap facility={f} nearbyPeers={props.nearbyPeers} />
+
           <section class="panel">
             <h2>Licensing &amp; Provenance</h2>
             <dl class="kv-list">

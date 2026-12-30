@@ -161,6 +161,7 @@ ${body}
 export function renderCoreSitemap(baseUrl: string): string {
   const urls = [
     { loc: `${baseUrl}/`, changefreq: "daily", priority: "1.0" },
+    { loc: `${baseUrl}/map`, changefreq: "daily", priority: "0.95" },
     { loc: `${baseUrl}/insights`, changefreq: "daily", priority: "0.95" },
     { loc: `${baseUrl}/compare`, changefreq: "weekly", priority: "0.85" },
     { loc: `${baseUrl}/cities`, changefreq: "daily", priority: "0.9" },

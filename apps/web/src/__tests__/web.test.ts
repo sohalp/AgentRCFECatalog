@@ -365,6 +365,49 @@ function createFakeWebRepo(): WebRepository {
         updatedAt: new Date("2026-12-07T04:26:16.261Z"),
       }));
     },
+    async listGeocodedMapPoints(opts) {
+      return all
+        .filter((f) => (opts?.scope === "all" ? true : f.license_status === "Licensed" || f.license_status === "Probation"))
+        .map((f) => ({
+          id: f.cdss_facility_number,
+          name: f.name,
+          lat: f.location.lat ?? 38.7945,
+          lng: f.location.lng ?? -121.2224,
+          capacity: f.capacity,
+          facilityType: f.facility_type,
+          licenseStatus: f.license_status,
+          alw: f.accepts_alw_medi_cal,
+          typeA: f.compliance_summary_reported.type_a_citations,
+          typeB: f.compliance_summary_reported.type_b_citations,
+          city: f.location.city,
+          county: f.location.county,
+          address: f.location.address,
+          zip: f.location.zip,
+          phone: f.phone,
+        }));
+    },
+    async listNearbyGeocodedPeers(excludeId) {
+      return all
+        .filter((f) => f.cdss_facility_number !== excludeId)
+        .map((f, idx) => ({
+          id: f.cdss_facility_number,
+          name: f.name,
+          lat: (f.location.lat ?? 38.7945) + (idx + 1) * 0.005,
+          lng: (f.location.lng ?? -121.2224) + (idx + 1) * 0.004,
+          capacity: f.capacity,
+          facilityType: f.facility_type,
+          licenseStatus: f.license_status,
+          alw: f.accepts_alw_medi_cal,
+          typeA: f.compliance_summary_reported.type_a_citations,
+          typeB: f.compliance_summary_reported.type_b_citations,
+          city: f.location.city,
+          county: f.location.county,
+          address: f.location.address,
+          zip: f.location.zip,
+          phone: f.phone,
+          distanceMiles: Number((0.8 + idx * 0.6).toFixed(2)),
+        }));
+    },
   };
 }
 
@@ -816,10 +859,22 @@ describe("@rcfe/web SSR, Agent Mirrors, OpenAPI 3.1 & Anti-Slop Contracts", () =
     expect(isEdgeCacheableRequest(new Request("https://californiaresidentialcarefacility.com/health"))).toBe(false);
     expect(isEdgeCacheableRequest(new Request("https://californiaresidentialcarefacility.com/facility/312700311"))).toBe(true);
 
-    // Query-param order canonicalization
+    // Query-param order canonicalization, tracking-param stripping, and case normalization
     const k1 = buildEdgeCacheKey(new Request("https://californiaresidentialcarefacility.com/?zip=95677&city=Rocklin"));
-    const k2 = buildEdgeCacheKey(new Request("https://californiaresidentialcarefacility.com/?city=Rocklin&zip=95677"));
+    const k2 = buildEdgeCacheKey(
+      new Request(
+        "https://californiaresidentialcarefacility.com/?city=%20rocklin%20&zip=95677&utm_source=google&fbclid=abc123&junk=1",
+      ),
+    );
     expect(k1.url).toBe(k2.url);
+    expect(k2.url).not.toContain("utm_source");
+    expect(k2.url).not.toContain("fbclid");
+    expect(k2.url).not.toContain("junk");
+
+    // Distinct valid params (like offset or ids) still produce distinct cache keys
+    const kOffset0 = buildEdgeCacheKey(new Request("https://californiaresidentialcarefacility.com/?city=Rocklin"));
+    const kOffset20 = buildEdgeCacheKey(new Request("https://californiaresidentialcarefacility.com/?city=Rocklin&offset=20"));
+    expect(kOffset0.url).not.toBe(kOffset20.url);
 
     // In-memory mock of Cloudflare caches.default
     const store = new Map<string, Response>();
@@ -1042,21 +1097,57 @@ describe("@rcfe/web SSR, Agent Mirrors, OpenAPI 3.1 & Anti-Slop Contracts", () =
     expect(negRes.headers.get("content-type")).toContain("text/markdown");
   });
 
-  it("enforces CSP, Permissions-Policy, HSTS on HTTPS, Leaflet SRI hashes, input bounds, and MCP body limits", async () => {
+  it("enforces CSP, Permissions-Policy, HSTS on HTTPS, MapLibre/Leaflet SRI hashes, input bounds, and MCP body limits", async () => {
     const app = createWebApp(createFakeWebRepo(), {
       baseUrl: "https://californiaresidentialcarefacility.com",
     });
 
     const res = await app.request("https://californiaresidentialcarefacility.com/");
     expect(res.status).toBe(200);
-    expect(res.headers.get("content-security-policy")).toContain("default-src 'self'");
-    expect(res.headers.get("content-security-policy")).toContain("frame-ancestors 'none'");
+    const csp = res.headers.get("content-security-policy") ?? "";
+    expect(csp).toContain("default-src 'self'");
+    expect(csp).toContain("frame-ancestors 'none'");
+    expect(csp).toContain("https://tiles.openfreemap.org");
+    expect(csp).toContain("worker-src 'self' blob:");
+    expect(csp).not.toContain("cartocdn.com");
     expect(res.headers.get("permissions-policy")).toBe("camera=(), microphone=(), geolocation=()");
     expect(res.headers.get("strict-transport-security")).toBe("max-age=31536000; includeSubDomains");
 
-    const html = await res.text();
-    expect(html).toContain("sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=");
-    expect(html).toContain("sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=");
+    const mapJsRes = await app.request("https://californiaresidentialcarefacility.com/assets/map.js");
+    expect(mapJsRes.status).toBe(200);
+    const mapJs = await mapJsRes.text();
+    expect(mapJs).toContain("https://tiles.openfreemap.org/styles/positron");
+    expect(mapJs).toContain("https://tiles.openfreemap.org/styles/liberty");
+    expect(mapJs).toContain("sha256-6ZgdNFWrBbxJPxG37BYUjURFM1ci3B9I7/uKvM+Jbbk=");
+    expect(mapJs).toContain("sha256-qx5w1Z7EBGW65+cDDaLzzPKBM/1QLmK9WY7vut/XpzI=");
+    expect(mapJs).not.toContain("cartocdn.com");
+
+    // Dedicated /map explorer, compact /api/v1/map-points, and /facility/:id location map
+    const mapPageRes = await app.request("https://californiaresidentialcarefacility.com/map");
+    expect(mapPageRes.status).toBe(200);
+    const mapPageHtml = await mapPageRes.text();
+    expect(mapPageHtml).toContain('data-rcfe-map="explorer"');
+    expect(mapPageHtml).toContain("/assets/map.js?v=1");
+    expect(mapPageHtml).toContain("Civic Light");
+    expect(mapPageHtml).toContain("Streets &amp; Parks");
+
+    const mapApiRes = await app.request("https://californiaresidentialcarefacility.com/api/v1/map-points");
+    expect(mapApiRes.status).toBe(200);
+    expect(mapApiRes.headers.get("cache-control")).toContain("s-maxage=43200");
+    const mapApiJson = (await mapApiRes.json()) as { count: number; fields: string[]; rows: unknown[][] };
+    expect(mapApiJson.count).toBe(3);
+    expect(mapApiJson.fields[0]).toBe("id");
+    expect(mapApiJson.rows[0]?.[0]).toBe("312700311");
+
+    const facRes = await app.request("https://californiaresidentialcarefacility.com/facility/312700311");
+    expect(facRes.status).toBe(200);
+    const facHtml = await facRes.text();
+    expect(facHtml).toContain('data-rcfe-map="facility"');
+    expect(facHtml).toContain("Explore Nearby on Map");
+    expect(facHtml).toContain("google.com/maps/search");
+
+    const coreSm = await (await app.request("https://californiaresidentialcarefacility.com/sitemaps/core.xml")).text();
+    expect(coreSm).toContain("https://californiaresidentialcarefacility.com/map");
 
     // Reject oversized search query & offset
     const longQ = await app.request(`https://californiaresidentialcarefacility.com/api/v1/facilities?q=${"a".repeat(121)}`);

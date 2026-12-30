@@ -27,13 +27,59 @@ export function isEdgeCacheableRequest(request: Request): boolean {
   return true;
 }
 
+/**
+ * Allowlist of canonical query parameters that actually affect rendered output.
+ * Tracking parameters (utm_*, fbclid, gclid, etc.) and random crawler query noise
+ * are stripped from the edge cache key so they never bust caches.default.
+ */
+const ALLOWED_CACHE_QUERY_PARAMS = new Set([
+  "q",
+  "query",
+  "county",
+  "city",
+  "zip",
+  "lat",
+  "lng",
+  "radius_miles",
+  "facility_type",
+  "license_status",
+  "min_capacity",
+  "max_capacity",
+  "alw_only",
+  "zero_type_a",
+  "max_type_b",
+  "sort_by",
+  "limit",
+  "offset",
+  "scope",
+  "ids",
+]);
+
+const CASE_INSENSITIVE_CACHE_PARAMS = new Set([
+  "county",
+  "city",
+  "scope",
+  "alw_only",
+  "zero_type_a",
+  "sort_by",
+]);
+
 export function buildEdgeCacheKey(request: Request): Request {
   const url = new URL(request.url);
   const wantsMarkdown = prefersMarkdownAccept(request.headers.get("accept"));
-  // Sort query parameters for higher hit rate across crawler URL permutations
-  const sorted = [...url.searchParams.entries()].sort(([a], [b]) => a.localeCompare(b));
+  // Allowlist, normalize, and sort query parameters for higher hit rate across crawler URL permutations
+  const normalized: Array<[string, string]> = [];
+  for (const [rawKey, rawVal] of url.searchParams.entries()) {
+    const key = rawKey.toLowerCase();
+    if (!ALLOWED_CACHE_QUERY_PARAMS.has(key)) continue;
+    const trimmed = rawVal.trim();
+    if (!trimmed) continue;
+    const val = CASE_INSENSITIVE_CACHE_PARAMS.has(key) ? trimmed.toLowerCase() : trimmed;
+    normalized.push([key, val]);
+  }
+  normalized.sort(([ka, va], [kb, vb]) => ka.localeCompare(kb) || va.localeCompare(vb));
   const keyUrl = new URL(url.origin + url.pathname);
-  for (const [k, v] of sorted) {
+  for (const [k, v] of normalized) {
     keyUrl.searchParams.append(k, v);
   }
   keyUrl.searchParams.set("__cf_fmt", wantsMarkdown ? "md" : "html");
