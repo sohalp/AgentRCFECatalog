@@ -15,6 +15,7 @@ import {
 } from "./agent/jsonld.js";
 import { buildRegulatoryGuides, renderGuideMarkdown } from "./agent/guides.js";
 import { renderCompareMarkdown } from "./agent/compare-markdown.js";
+import { renderChangesMarkdown } from "./agent/changes-markdown.js";
 import { renderInsightsMarkdown } from "./agent/insights-markdown.js";
 import { renderSourcesMarkdown } from "./agent/sources-markdown.js";
 import {
@@ -43,6 +44,7 @@ import {
 import { SearchQueryParamsSchema, toFacilitySearchFilter } from "./query-params.js";
 import { formatCityDisplayName, slugToCounty, type WebRepository } from "./repository.js";
 import { CitiesIndexPage, CityDetailPage } from "./ui/CitiesPage.js";
+import { ChangesPage } from "./ui/ChangesPage.js";
 import { ClaimPage, type ClaimFormValues } from "./ui/ClaimPage.js";
 import { ComparePage } from "./ui/ComparePage.js";
 import { CountiesIndexPage, CountyDetailPage } from "./ui/CountiesPage.js";
@@ -246,6 +248,8 @@ export function createWebApp(repo: WebRepository, options: CreateWebAppOptions =
         support: "/support",
         sources: "/sources",
         sources_api: "/api/v1/sources",
+        changes: "/changes",
+        changes_api: "/api/v1/changes",
         mcp: "/mcp",
         mcp_server_card: "/.well-known/mcp/server-card.json",
         agent_card: "/.well-known/agent-card.json",
@@ -437,6 +441,144 @@ export function createWebApp(repo: WebRepository, options: CreateWebAppOptions =
   };
   app.get("/sources", (c) => serveSources(c, false));
   app.get("/sources.md", (c) => serveSources(c, true));
+
+  // Live Regulatory & Enforcement Activity Feed (/changes, /changes.md, /api/v1/changes)
+  const VALID_CHANGE_EVENTS = new Set([
+    "all",
+    "type_a_increase",
+    "status_changed",
+    "citations_changed",
+    "administrator_changed",
+    "capacity_changed",
+    "alw_changed",
+    "facility_added",
+    "clinical_clearance_changed",
+  ]);
+
+  const parseChangeFeedParams = (c: Context) => {
+    const rawCounty = (c.req.query("county") ?? "").trim();
+    const rawEvent = (c.req.query("event") ?? "all").trim().toLowerCase();
+    const eventFilter = (VALID_CHANGE_EVENTS.has(rawEvent) ? rawEvent : "all") as
+      | "all"
+      | "type_a_increase"
+      | "status_changed"
+      | "citations_changed"
+      | "administrator_changed"
+      | "capacity_changed"
+      | "alw_changed"
+      | "facility_added"
+      | "clinical_clearance_changed";
+    const daysNum = Number.parseInt(c.req.query("days") ?? "30", 10);
+    const days = Number.isFinite(daysNum) ? Math.min(Math.max(daysNum, 1), 90) : 30;
+    const limitNum = Number.parseInt(c.req.query("limit") ?? "60", 10);
+    const limit = Number.isFinite(limitNum) ? Math.min(Math.max(limitNum, 1), 200) : 60;
+    return {
+      county: rawCounty.length > 0 ? rawCounty : undefined,
+      eventFilter,
+      days,
+      limit,
+    };
+  };
+
+  const loadRecentChanges = async (params: ReturnType<typeof parseChangeFeedParams>) => {
+    if (repo.getRecentFacilityChanges) {
+      return repo.getRecentFacilityChanges(params);
+    }
+    return {
+      days: params.days,
+      county: params.county ? params.county.toUpperCase() : null,
+      eventFilter: params.eventFilter,
+      totals: {
+        totalEvents: 0,
+        statusChanged: 0,
+        citationsChanged: 0,
+        typeAIncreases: 0,
+        administratorChanged: 0,
+        capacityChanged: 0,
+        alwChanged: 0,
+        facilityAdded: 0,
+        clinicalClearanceChanged: 0,
+      },
+      events: [],
+    };
+  };
+
+  app.get("/api/v1/changes", async (c) => {
+    const baseUrl = resolveBaseUrl(c.req.url, options.baseUrl);
+    const params = parseChangeFeedParams(c);
+    const feed = await loadRecentChanges(params);
+    c.header("Access-Control-Allow-Origin", "*");
+    c.header("Cache-Control", "public, max-age=300, s-maxage=14400, stale-while-revalidate=86400");
+    return c.json({
+      source: "California CDSS CCLD & DHCS Medi-Cal ALW Daily Diff",
+      methodology_url: `${baseUrl}/sources`,
+      days: feed.days,
+      county: feed.county,
+      event_filter: feed.eventFilter,
+      totals: {
+        total_events: feed.totals.totalEvents,
+        type_a_increases: feed.totals.typeAIncreases,
+        status_changed: feed.totals.statusChanged,
+        citations_changed: feed.totals.citationsChanged,
+        administrator_changed: feed.totals.administratorChanged,
+        capacity_changed: feed.totals.capacityChanged,
+        alw_changed: feed.totals.alwChanged,
+        facility_added: feed.totals.facilityAdded,
+        clinical_clearance_changed: feed.totals.clinicalClearanceChanged,
+      },
+      events: feed.events.map((ev) => ({
+        id: ev.id,
+        cdss_facility_number: ev.cdssFacilityNumber,
+        facility_name: ev.facilityName,
+        city: ev.city,
+        county: ev.county,
+        license_status: ev.licenseStatus,
+        capacity: ev.capacity,
+        event_type: ev.eventType,
+        field_name: ev.fieldName,
+        old_value: ev.oldValue,
+        new_value: ev.newValue,
+        type_a_delta: ev.typeADelta,
+        type_b_delta: ev.typeBDelta,
+        detected_at: ev.detectedAt,
+        facility_url: `${baseUrl}/facility/${ev.cdssFacilityNumber}`,
+      })),
+    });
+  });
+
+  const serveChanges = async (c: Context, explicitMarkdown: boolean) => {
+    const baseUrl = resolveBaseUrl(c.req.url, options.baseUrl);
+    const wantsMarkdown = explicitMarkdown || prefersMarkdown(c.req.header("accept"));
+    const params = parseChangeFeedParams(c);
+    const [feed, counties, summary] = await Promise.all([
+      loadRecentChanges(params),
+      wantsMarkdown ? Promise.resolve([]) : repo.listTopCounties(58),
+      wantsMarkdown ? Promise.resolve(null) : repo.getCountyCatalogSummary(),
+    ]);
+
+    c.header("Cache-Control", "public, max-age=300, s-maxage=14400, stale-while-revalidate=86400");
+    c.header("Vary", "Accept");
+    c.header("Link", `<${baseUrl}/changes.md>; rel="alternate"; type="text/markdown"`);
+
+    if (wantsMarkdown) {
+      c.header("Content-Type", "text/markdown; charset=utf-8");
+      return c.body(renderChangesMarkdown(feed, baseUrl));
+    }
+
+    return c.html(
+      <Layout
+        title="California RCFE Licensing & Enforcement Activity Feed — California RCFE Catalog"
+        description="Daily automated diff of California CDSS RCFE licensing changes: new Type A safety citations, Probation orders, closures, administrator turnover, and Medi-Cal ALW updates."
+        canonicalUrl={`${baseUrl}/changes`}
+        markdownAlternateUrl={`${baseUrl}/changes.md`}
+        lastSyncedDate={summary?.lastSuccessfulSyncAt ? summary.lastSuccessfulSyncAt.slice(0, 10) : undefined}
+      >
+        <ChangesPage feed={feed} counties={counties} />
+      </Layout>,
+    );
+  };
+  app.get("/changes", (c) => serveChanges(c, false));
+  app.get("/changes.md", (c) => serveChanges(c, true));
 
   // RFC 9727 API Catalog (/.well-known/api-catalog)
   app.get("/.well-known/api-catalog", (c) => {

@@ -961,6 +961,40 @@ async function main(): Promise<void> {
       }),
     );
 
+    // -----------------------------------------------------------------------
+    // Eval 15: Live Regulatory & Enforcement Activity Feed (/changes)
+    // -----------------------------------------------------------------------
+    results.push(
+      await runEval("15_regulatory_change_feed", async () => {
+        const [chHtmlRes, chMdRes, chApiRes] = await Promise.all([
+          fetch(`${baseUrl}/changes?days=30`),
+          fetch(`${baseUrl}/changes.md?days=30`),
+          fetch(`${baseUrl}/api/v1/changes?days=30&event=type_a_increase`),
+        ]);
+        assert.equal(chHtmlRes.status, 200);
+        assert.equal(chMdRes.status, 200);
+        assert.equal(chApiRes.status, 200);
+
+        const [chHtml, chMd] = await Promise.all([chHtmlRes.text(), chMdRes.text()]);
+        const chApi = (await chApiRes.json()) as {
+          totals: { total_events: number; type_a_increases: number; status_changed: number };
+          events: Array<{ type_a_delta: number | null; cdss_facility_number: string }>;
+        };
+
+        assert.ok(chHtml.includes("California RCFE Licensing &amp; Enforcement Activity"), "Missing /changes heading");
+        assert.ok(chMd.includes("# California RCFE Licensing & Enforcement Activity"), "Missing /changes.md heading");
+        assert.ok(chApi.totals.total_events >= 10, `Expected >=10 regulatory events, got ${chApi.totals.total_events}`);
+        assert.ok(chApi.events.every((e) => e.type_a_delta !== null && e.type_a_delta > 0), "Non-Type-A event leaked into type_a_increase filter");
+
+        return {
+          totalEvents30d: chApi.totals.total_events,
+          typeAIncreases30d: chApi.totals.type_a_increases,
+          statusChanged30d: chApi.totals.status_changed,
+          filteredTypeAEventsReturned: chApi.events.length,
+        };
+      }),
+    );
+
     const passedCount = results.filter((r) => r.passed).length;
     console.log(
       JSON.stringify(

@@ -1710,5 +1710,75 @@ describe("@rcfe/web SSR, Agent Mirrors, OpenAPI 3.1 & Anti-Slop Contracts", () =
 
     const sitemapXml = await sitemapRes.text();
     expect(sitemapXml).toContain("https://californiaresidentialcarefacility.com/sources</loc>");
+    expect(sitemapXml).toContain("https://californiaresidentialcarefacility.com/changes</loc>");
+
+    // Live Regulatory & Enforcement Activity Feed (/changes, /changes.md, /api/v1/changes)
+    const changesRepo: WebRepository = {
+      ...sourcesRepo,
+      async getRecentFacilityChanges(opts) {
+        return {
+          days: opts?.days ?? 30,
+          county: opts?.county ? opts.county.toUpperCase() : null,
+          eventFilter: opts?.eventFilter ?? "all",
+          totals: {
+            totalEvents: 4,
+            statusChanged: 1,
+            citationsChanged: 2,
+            typeAIncreases: 1,
+            administratorChanged: 1,
+            capacityChanged: 0,
+            alwChanged: 0,
+            facilityAdded: 0,
+            clinicalClearanceChanged: 0,
+          },
+          events: [
+            {
+              id: 2996,
+              cdssFacilityNumber: "342702896",
+              facilityName: "LEGACY OAKS OF SACRAMENTO",
+              city: "Sacramento",
+              county: "SACRAMENTO",
+              licenseStatus: "Licensed",
+              capacity: 112,
+              eventType: "citations_changed",
+              fieldName: "citations",
+              oldValue: "A:47,B:32",
+              newValue: "A:49,B:32",
+              typeADelta: 2,
+              typeBDelta: 0,
+              detectedAt: "2026-12-28T13:11:42.822Z",
+            },
+          ],
+        };
+      },
+    };
+    const changesApp = createWebApp(changesRepo, {
+      baseUrl: "https://californiaresidentialcarefacility.com",
+    });
+    const [chHtmlRes, chMdRes, chApiRes] = await Promise.all([
+      changesApp.request("https://californiaresidentialcarefacility.com/changes?county=Sacramento&event=type_a_increase"),
+      changesApp.request("https://californiaresidentialcarefacility.com/changes.md"),
+      changesApp.request("https://californiaresidentialcarefacility.com/api/v1/changes?days=7"),
+    ]);
+    expect(chHtmlRes.status).toBe(200);
+    const chHtml = await chHtmlRes.text();
+    expect(chHtml).toContain("California RCFE Licensing &amp; Enforcement Activity");
+    expect(chHtml).toContain("+2 Type A Citations");
+    expect(chHtml).toContain("LEGACY OAKS OF SACRAMENTO");
+
+    expect(chMdRes.status).toBe(200);
+    expect(chMdRes.headers.get("content-type")).toContain("text/markdown");
+    expect(await chMdRes.text()).toContain("[+2 Type A]");
+
+    expect(chApiRes.status).toBe(200);
+    expect(chApiRes.headers.get("access-control-allow-origin")).toBe("*");
+    const chJson = (await chApiRes.json()) as {
+      days: number;
+      totals: { type_a_increases: number };
+      events: Array<{ type_a_delta: number }>;
+    };
+    expect(chJson.days).toBe(7);
+    expect(chJson.totals.type_a_increases).toBe(1);
+    expect(chJson.events[0]!.type_a_delta).toBe(2);
   });
 });

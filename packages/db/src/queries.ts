@@ -2140,3 +2140,200 @@ export async function getDataSourcesLedger(db: QueryDbClient): Promise<DataSourc
     }),
   };
 }
+
+export type ChangeFeedEventFilter =
+  | "all"
+  | "type_a_increase"
+  | "status_changed"
+  | "citations_changed"
+  | "administrator_changed"
+  | "capacity_changed"
+  | "alw_changed"
+  | "facility_added"
+  | "clinical_clearance_changed";
+
+export interface FacilityChangeFeedItem {
+  id: number;
+  cdssFacilityNumber: string;
+  facilityName: string;
+  city: string | null;
+  county: string | null;
+  licenseStatus: string;
+  capacity: number | null;
+  eventType: string;
+  fieldName: string;
+  oldValue: string | null;
+  newValue: string | null;
+  typeADelta: number | null;
+  typeBDelta: number | null;
+  detectedAt: string;
+}
+
+export interface FacilityChangeFeedResult {
+  days: number;
+  county: string | null;
+  eventFilter: ChangeFeedEventFilter;
+  totals: {
+    totalEvents: number;
+    statusChanged: number;
+    citationsChanged: number;
+    typeAIncreases: number;
+    administratorChanged: number;
+    capacityChanged: number;
+    alwChanged: number;
+    facilityAdded: number;
+    clinicalClearanceChanged: number;
+  };
+  events: FacilityChangeFeedItem[];
+}
+
+function parseCitationCounterPair(val: string | null): { typeA: number; typeB: number } | null {
+  if (!val) return null;
+  const m = /^A:(\d+),B:(\d+)$/.exec(val.trim());
+  if (!m) return null;
+  return { typeA: Number(m[1]), typeB: Number(m[2]) };
+}
+
+const FEED_EVENT_TYPES = [
+  "status_changed",
+  "citations_changed",
+  "administrator_changed",
+  "capacity_changed",
+  "alw_changed",
+  "facility_added",
+  "clinical_clearance_changed",
+] as const;
+
+export async function getRecentFacilityChanges(
+  db: QueryDbClient,
+  options: {
+    county?: string;
+    eventFilter?: ChangeFeedEventFilter;
+    days?: number;
+    limit?: number;
+  } = {},
+): Promise<FacilityChangeFeedResult> {
+  const days = Math.min(Math.max(Math.trunc(options.days ?? 30), 1), 90);
+  const limit = Math.min(Math.max(Math.trunc(options.limit ?? 60), 1), 200);
+  const normCounty = normalizeCounty(options.county) ?? null;
+  const eventFilter: ChangeFeedEventFilter = options.eventFilter ?? "all";
+
+  // Ignore the initial Dec 9 ALW bulk-seed noise when querying general feed by looking at rolling days window
+  const cutoffDate = new Date(Date.now() - days * 86_400_000);
+  const baseConds: SQL[] = [
+    gte(facilityChangeEvents.detectedAt, cutoffDate),
+    inArray(facilityChangeEvents.eventType, [...FEED_EVENT_TYPES]),
+  ];
+  if (normCounty) {
+    baseConds.push(sql`UPPER(TRIM(${facilities.county})) = ${normCounty}`);
+  }
+
+  const listConds: SQL[] = [...baseConds];
+  if (eventFilter === "type_a_increase") {
+    listConds.push(eq(facilityChangeEvents.eventType, "citations_changed"));
+  } else if (eventFilter !== "all") {
+    listConds.push(eq(facilityChangeEvents.eventType, eventFilter));
+  }
+
+  // Fetch both summary rows (capped at last 2,500 events in window for fast aggregation) and filtered page
+  const [summaryRows, rawRows] = await Promise.all([
+    db
+      .select({
+        eventType: facilityChangeEvents.eventType,
+        oldValue: facilityChangeEvents.oldValue,
+        newValue: facilityChangeEvents.newValue,
+      })
+      .from(facilityChangeEvents)
+      .innerJoin(facilities, eq(facilityChangeEvents.cdssFacilityNumber, facilities.cdssFacilityNumber))
+      .where(and(...baseConds))
+      .orderBy(desc(facilityChangeEvents.detectedAt))
+      .limit(2500),
+    db
+      .select({
+        id: facilityChangeEvents.id,
+        cdssFacilityNumber: facilityChangeEvents.cdssFacilityNumber,
+        facilityName: facilities.name,
+        city: facilities.city,
+        county: facilities.county,
+        licenseStatus: facilities.licenseStatus,
+        capacity: facilities.capacity,
+        eventType: facilityChangeEvents.eventType,
+        fieldName: facilityChangeEvents.fieldName,
+        oldValue: facilityChangeEvents.oldValue,
+        newValue: facilityChangeEvents.newValue,
+        detectedAt: facilityChangeEvents.detectedAt,
+      })
+      .from(facilityChangeEvents)
+      .innerJoin(facilities, eq(facilityChangeEvents.cdssFacilityNumber, facilities.cdssFacilityNumber))
+      .where(and(...listConds))
+      .orderBy(desc(facilityChangeEvents.detectedAt), desc(facilityChangeEvents.id))
+      .limit(eventFilter === "type_a_increase" ? Math.min(limit * 5, 600) : limit),
+  ]);
+
+  const totals = {
+    totalEvents: summaryRows.length,
+    statusChanged: 0,
+    citationsChanged: 0,
+    typeAIncreases: 0,
+    administratorChanged: 0,
+    capacityChanged: 0,
+    alwChanged: 0,
+    facilityAdded: 0,
+    clinicalClearanceChanged: 0,
+  };
+
+  for (const r of summaryRows) {
+    if (r.eventType === "status_changed") totals.statusChanged++;
+    else if (r.eventType === "citations_changed") {
+      totals.citationsChanged++;
+      const prev = parseCitationCounterPair(r.oldValue);
+      const next = parseCitationCounterPair(r.newValue);
+      if (prev && next && next.typeA > prev.typeA) totals.typeAIncreases++;
+    } else if (r.eventType === "administrator_changed") totals.administratorChanged++;
+    else if (r.eventType === "capacity_changed") totals.capacityChanged++;
+    else if (r.eventType === "alw_changed") totals.alwChanged++;
+    else if (r.eventType === "facility_added") totals.facilityAdded++;
+    else if (r.eventType === "clinical_clearance_changed") totals.clinicalClearanceChanged++;
+  }
+
+  let events: FacilityChangeFeedItem[] = rawRows.map((r) => {
+    let typeADelta: number | null = null;
+    let typeBDelta: number | null = null;
+    if (r.eventType === "citations_changed") {
+      const prev = parseCitationCounterPair(r.oldValue);
+      const next = parseCitationCounterPair(r.newValue);
+      if (prev && next) {
+        typeADelta = next.typeA - prev.typeA;
+        typeBDelta = next.typeB - prev.typeB;
+      }
+    }
+    return {
+      id: r.id,
+      cdssFacilityNumber: r.cdssFacilityNumber,
+      facilityName: r.facilityName,
+      city: r.city,
+      county: r.county,
+      licenseStatus: r.licenseStatus,
+      capacity: r.capacity,
+      eventType: r.eventType,
+      fieldName: r.fieldName,
+      oldValue: r.oldValue,
+      newValue: r.newValue,
+      typeADelta,
+      typeBDelta,
+      detectedAt: r.detectedAt.toISOString(),
+    };
+  });
+
+  if (eventFilter === "type_a_increase") {
+    events = events.filter((e) => e.typeADelta !== null && e.typeADelta > 0).slice(0, limit);
+  }
+
+  return {
+    days,
+    county: normCounty,
+    eventFilter,
+    totals,
+    events,
+  };
+}

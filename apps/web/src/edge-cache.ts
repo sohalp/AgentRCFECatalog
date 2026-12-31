@@ -56,6 +56,8 @@ const ALLOWED_CACHE_QUERY_PARAMS = new Set([
   "offset",
   "scope",
   "ids",
+  "event",
+  "days",
 ]);
 
 const CASE_INSENSITIVE_CACHE_PARAMS = new Set([
@@ -68,6 +70,7 @@ const CASE_INSENSITIVE_CACHE_PARAMS = new Set([
   "hospice_only",
   "non_ambulatory_only",
   "sort_by",
+  "event",
 ]);
 
 export function buildEdgeCacheKey(request: Request): Request {

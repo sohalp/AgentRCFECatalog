@@ -184,6 +184,7 @@ export function renderLlmsTxt(baseUrl: string, summary: CountyCatalogSummary): s
 - [Search Facilities REST API](${baseUrl}/api/v1/facilities): Multi-constraint JSON search (PostGIS radius around lat/lng, city, or ZIP; capacity; zero Type A citations; Medi-Cal ALW; license status).
 - [Markdown Mirrors & Content Negotiation](${baseUrl}/facility/312700311.md): Append \`.md\` to any \`/facility/{id}\`, \`/city/{slug}\`, \`/county/{slug}\`, or \`/guides/{slug}\` URL — or send \`Accept: text/markdown\` — for a token-efficient Markdown dossier (~83% smaller than HTML).
 - [Statewide & County Stats API](${baseUrl}/api/v1/stats): Live regulatory and ALW breakdown statewide or by \`?county=Placer\`.
+- [Live Regulatory & Enforcement Change Feed](${baseUrl}/changes): Daily CDSS/DHCS diff tracking new Type A citations, Probation/Closures, and administrator turnover ([Markdown](${baseUrl}/changes.md) | [JSON](${baseUrl}/api/v1/changes)).
 - [Data Sources, SHA-256 Audit Ledger & Methodology](${baseUrl}/sources): Live verification ledger of all official CDSS, DHCS, CA HCAI, and U.S. Census feeds ([Markdown](${baseUrl}/sources.md) | [JSON](${baseUrl}/api/v1/sources)).
 - [Full Context Guide](${baseUrl}/llms-full.txt): Complete California RCFE regulatory definitions, Title 22 citation guide, and compliance guardrails.
 

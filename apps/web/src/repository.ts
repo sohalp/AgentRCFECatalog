@@ -8,12 +8,14 @@ import {
   getDataSourcesLedger,
   getDetailedFacilityProfile,
   getPeerBenchmarkTable,
+  getRecentFacilityChanges,
   getStatewideInsights,
   listActiveCities,
   listFacilitySitemapPage,
   listGeocodedMapPoints,
   listNearbyGeocodedPeers,
   searchFacilitiesPage,
+  type ChangeFeedEventFilter,
   type CityCatalogSummary,
   type CityDirectoryRow,
   type CountyCatalogSummary,
@@ -22,6 +24,7 @@ import {
   type CreateFacilityClaimResult,
   type DataSourcesLedger,
   type DetailedFacilityProfile,
+  type FacilityChangeFeedResult,
   type FacilityComparisonResult,
   type FacilitySearchFilter,
   type FacilitySearchPage,
@@ -55,6 +58,12 @@ export interface WebRepository {
   getStatewideInsights(): Promise<StatewideInsightsSnapshot>;
   getPeerBenchmarkTable(): Promise<PeerBenchmarkTable>;
   getDataSourcesLedger?(): Promise<DataSourcesLedger>;
+  getRecentFacilityChanges?(options?: {
+    county?: string;
+    eventFilter?: ChangeFeedEventFilter;
+    days?: number;
+    limit?: number;
+  }): Promise<FacilityChangeFeedResult>;
   listTopCounties(limit?: number): Promise<CountyDirectoryEntry[]>;
   listActiveCities(limit?: number): Promise<CityDirectoryRow[]>;
   getCityCatalogSummaryBySlug(slug: string): Promise<CityCatalogSummary | null>;
@@ -126,6 +135,7 @@ export function createPostgresWebRepository(
   const cachedStatewideInsights = createBoundedTtlCache<StatewideInsightsSnapshot>(ttlMs, 2);
   const cachedPeerBenchmarks = createBoundedTtlCache<PeerBenchmarkTable>(ttlMs, 2);
   const cachedDataSourcesLedger = createBoundedTtlCache<DataSourcesLedger>(ttlMs, 2);
+  const cachedRecentChanges = createBoundedTtlCache<FacilityChangeFeedResult>(ttlMs, 32);
   const cachedActiveCities = createBoundedTtlCache<CityDirectoryRow[]>(ttlMs, 4);
   const cachedTopCounties = createBoundedTtlCache<CountyDirectoryEntry[]>(ttlMs, 4);
   const cachedFacilityCount = createBoundedTtlCache<number>(ttlMs, 2);
@@ -143,6 +153,15 @@ export function createPostgresWebRepository(
     getStatewideInsights: () => cachedStatewideInsights("statewide", () => getStatewideInsights(db)),
     getPeerBenchmarkTable: () => cachedPeerBenchmarks("peers", () => getPeerBenchmarkTable(db)),
     getDataSourcesLedger: () => cachedDataSourcesLedger("sources", () => getDataSourcesLedger(db)),
+    getRecentFacilityChanges: (options = {}) => {
+      const key = [
+        options.county?.trim().toUpperCase() ?? "ALL",
+        options.eventFilter ?? "all",
+        String(options.days ?? 30),
+        String(options.limit ?? 60),
+      ].join("|");
+      return cachedRecentChanges(key, () => getRecentFacilityChanges(db, options));
+    },
     listActiveCities: (limit = 1000) =>
       cachedActiveCities(String(limit), () => listActiveCities(db, limit)),
     getCityCatalogSummaryBySlug: (slug) => getCityCatalogSummaryBySlug(db, slug),

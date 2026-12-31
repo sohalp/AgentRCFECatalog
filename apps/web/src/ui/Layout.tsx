@@ -15,7 +15,7 @@ export interface LayoutProps {
   lastSyncedDate?: string;
 }
 
-type NavKey = "search" | "map" | "compare" | "insights" | "cities" | "counties" | "guides";
+type NavKey = "search" | "map" | "compare" | "insights" | "changes" | "cities" | "counties" | "guides";
 
 function resolveActiveNav(canonicalUrl: string): NavKey | null {
   try {
@@ -24,6 +24,7 @@ function resolveActiveNav(canonicalUrl: string): NavKey | null {
     if (pathname.startsWith("/map")) return "map";
     if (pathname.startsWith("/compare")) return "compare";
     if (pathname.startsWith("/insights")) return "insights";
+    if (pathname.startsWith("/changes")) return "changes";
     if (pathname.startsWith("/cities") || pathname.startsWith("/city/")) return "cities";
     if (pathname.startsWith("/counties") || pathname.startsWith("/county/")) return "counties";
     if (pathname.startsWith("/guides")) return "guides";
@@ -145,6 +146,13 @@ export function Layout(props: PropsWithChildren<LayoutProps>) {
                 Data Atlas
               </a>
               <a
+                href="/changes"
+                class={activeNav === "changes" ? "is-active" : undefined}
+                aria-current={activeNav === "changes" ? "page" : undefined}
+              >
+                Activity
+              </a>
+              <a
                 href="/cities"
                 class={activeNav === "cities" ? "is-active" : undefined}
                 aria-current={activeNav === "cities" ? "page" : undefined}
@@ -190,6 +198,7 @@ export function Layout(props: PropsWithChildren<LayoutProps>) {
                 <a href="/map">Interactive Map</a>
                 <a href="/compare">Compare</a>
                 <a href="/insights">Data Atlas</a>
+                <a href="/changes">Activity Feed</a>
                 <a href="/cities">Cities</a>
                 <a href="/counties">Counties</a>
                 <a href="/guides">Guides</a>
