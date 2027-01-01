@@ -8,6 +8,7 @@ import {
 import { eq, inArray, notInArray, sql } from "drizzle-orm";
 import { fetchWithLocalCache, sha256Hex } from "../cache.js";
 import type { PipelineConfig } from "../config.js";
+import { formatErrorWithCause } from "../http-safe.js";
 import { parseDhcsAlwCsv } from "./parser.js";
 
 export interface DhcsSyncSummary {
@@ -346,7 +347,7 @@ export async function syncDhcsAlwData(
       coordinatesBackfilled: coordsToBackfill.size,
     };
   } catch (err) {
-    const message = err instanceof Error ? err.message : String(err);
+    const message = formatErrorWithCause(err);
     await db
       .update(syncRuns)
       .set({

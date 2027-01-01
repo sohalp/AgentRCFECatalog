@@ -10,6 +10,7 @@ import {
 import { eq, inArray, sql } from "drizzle-orm";
 import { fetchWithLocalCache } from "../cache.js";
 import type { PipelineConfig } from "../config.js";
+import { formatErrorWithCause } from "../http-safe.js";
 import { parseCdssCsv, type ParsedCdssFacility } from "./parser.js";
 
 export interface CdssSyncSummary {
@@ -411,7 +412,7 @@ export async function syncCdssData(
       changeEventsRecorded: allEvents.length,
     };
   } catch (err) {
-    const message = err instanceof Error ? err.message : String(err);
+    const message = formatErrorWithCause(err);
     await db
       .update(syncRuns)
       .set({

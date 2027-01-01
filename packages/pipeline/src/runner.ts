@@ -15,6 +15,7 @@ import type { PipelineConfig } from "./config.js";
 import { syncDhcsAlwData, type DhcsSyncSummary } from "./dhcs/sync.js";
 import { geocodePendingFacilities, type GeocodeSyncSummary } from "./geocode/census.js";
 import { syncHcaiHospitals, type HcaiSyncSummary } from "./hcai/sync.js";
+import { formatErrorWithCause } from "./http-safe.js";
 
 export interface DailySyncReport {
   fullRunId: number;
@@ -217,7 +218,7 @@ export async function runDailySync(
       durationMs,
     };
   } catch (err) {
-    const message = err instanceof Error ? err.message : String(err);
+    const message = formatErrorWithCause(err);
     await db
       .update(syncRuns)
       .set({
