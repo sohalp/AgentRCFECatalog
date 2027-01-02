@@ -1376,13 +1376,16 @@ describe("@rcfe/web SSR, Agent Mirrors, OpenAPI 3.1 & Anti-Slop Contracts", () =
         links: { mcpEndpoint: string; privacyPolicy: string };
       };
       expect(card.name).toBe("California RCFE Catalog");
-      expect(card.version).toBe("0.5.0");
+      expect(card.version).toBe("0.6.0");
       expect(card.url).toBe("https://californiaresidentialcarefacility.com/mcp");
       expect(card.skills.map((s) => s.id)).toEqual([
         "search_rcfes",
         "get_facility_profile",
         "compare_rcfes",
         "get_california_rcfe_stats",
+        "query_regulatory_changes",
+        "analyze_operator_portfolio",
+        "analyze_county_market",
       ]);
       expect(card.links.mcpEndpoint).toBe("https://californiaresidentialcarefacility.com/mcp");
       expect(card.links.privacyPolicy).toBe("https://californiaresidentialcarefacility.com/privacy");
@@ -1397,7 +1400,7 @@ describe("@rcfe/web SSR, Agent Mirrors, OpenAPI 3.1 & Anti-Slop Contracts", () =
       _meta: Record<string, Record<string, unknown>>;
     };
     const discovery = mcpCard._meta["com.californiaresidentialcarefacility/discovery"]!;
-    expect(mcpCard.version).toBe("0.5.0");
+    expect(mcpCard.version).toBe("0.6.0");
     expect(discovery["agentCard"]).toBe("https://californiaresidentialcarefacility.com/.well-known/agent-card.json");
     expect(discovery["privacyPolicyUrl"]).toBe("https://californiaresidentialcarefacility.com/privacy");
     expect(discovery["termsOfServiceUrl"]).toBe("https://californiaresidentialcarefacility.com/terms");
@@ -1780,5 +1783,230 @@ describe("@rcfe/web SSR, Agent Mirrors, OpenAPI 3.1 & Anti-Slop Contracts", () =
     expect(chJson.days).toBe(7);
     expect(chJson.totals.type_a_increases).toBe(1);
     expect(chJson.events[0]!.type_a_delta).toBe(2);
+    expect(chHtml).toContain('href="/pro-access?source=changes"');
+  });
+
+  it("handles /pro-access B2B waitlist funnel, enriched B2B MCP telemetry, and PostHog workspaceId routing", async () => {
+    const { createPostHogTracker } = await import("../analytics/posthog.js");
+    const { isEdgeCacheableRequest } = await import("../edge-cache.js");
+
+    // /pro-access must never be edge-cached
+    expect(
+      isEdgeCacheableRequest(new Request("https://californiaresidentialcarefacility.com/pro-access?source=mcp")),
+    ).toBe(false);
+
+    // PostHog distinct_id uses ws_<workspaceId> when authenticated workspaceId is provided
+    const sentPayloads: Array<{ distinct_id: string; event: string; properties: Record<string, unknown> }> = [];
+    const tracker = createPostHogTracker({
+      apiKey: "phc_test_key",
+      fetchImpl: (async (_url, init) => {
+        sentPayloads.push(JSON.parse(String(init?.body)));
+        return new Response("ok", { status: 200 });
+      }) as typeof fetch,
+    });
+    const pending: Promise<unknown>[] = [];
+    tracker.capture(
+      "mcp_tool_called",
+      { tool_name: "query_regulatory_changes", tool_category: "b2b_intelligence" },
+      {
+        userAgent: "Claude-User/1.0",
+        ip: "203.0.113.9",
+        country: "US",
+        region: "CA",
+        origin: null,
+        workspaceId: "pilot_01",
+      },
+      (p) => pending.push(p),
+    );
+    await Promise.all(pending);
+    expect(sentPayloads).toHaveLength(1);
+    expect(sentPayloads[0]!.distinct_id).toBe("ws_pilot_01");
+
+    // Wire mock repo with B2B queries + Pro access capture + email alert
+    const capturedEvents: Array<{ event: string; properties: Record<string, unknown> }> = [];
+    const sentEmails: Array<{ subject: string; replyTo?: string }> = [];
+    let submitCount = 0;
+
+    const proRepo: WebRepository = {
+      ...createFakeWebRepo(),
+      async getRecentFacilityChanges(opts = {}) {
+        const events = Array.from({ length: 9 }, (_, i) => ({
+          id: 500 + i,
+          cdssFacilityNumber: `3127003${String(10 + i)}`,
+          facilityName: `PILOT HOME ${i + 1}`,
+          city: "ROCKLIN",
+          county: "PLACER",
+          licenseStatus: "Licensed",
+          capacity: 6,
+          eventType: "status_changed",
+          fieldName: "license_status",
+          oldValue: "Pending",
+          newValue: "Licensed",
+          typeADelta: null,
+          typeBDelta: null,
+          detectedAt: "2026-12-30T13:00:00.000Z",
+        }));
+        return {
+          days: opts.days ?? 14,
+          county: "PLACER",
+          eventFilter: opts.eventFilter ?? "all",
+          transitionFocus: opts.transitionFocus ?? "newly_licensed",
+          totalMatchingFiltered: events.length,
+          totals: {
+            totalEvents: 9,
+            statusChanged: 9,
+            citationsChanged: 0,
+            typeAIncreases: 0,
+            administratorChanged: 0,
+            capacityChanged: 0,
+            alwChanged: 0,
+            facilityAdded: 0,
+            clinicalClearanceChanged: 0,
+          },
+          events: events.slice(0, opts.limit ?? 5),
+        };
+      },
+      async createProAccessRequest(input) {
+        submitCount++;
+        if (input.email === "dup@firm.com") return { status: "duplicate", id: 77 };
+        if (input.email === "limit@firm.com") return { status: "rate_limited" };
+        return { status: "created", id: 100 + submitCount };
+      },
+    };
+
+    const app = createWebApp(proRepo, {
+      baseUrl: "https://californiaresidentialcarefacility.com",
+      analytics: {
+        enabled: true,
+        capture(event, properties) {
+          capturedEvents.push({ event, properties });
+        },
+      },
+      sendClaimEmail: async (n) => {
+        sentEmails.push({ subject: n.subject, replyTo: n.replyTo });
+      },
+    });
+
+    // 1. POST /mcp B2B tool captures enriched truncation telemetry
+    const mcpRes = await app.request("https://californiaresidentialcarefacility.com/mcp", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Accept: "application/json, text/event-stream",
+        "User-Agent": "Claude-User/1.0",
+      },
+      body: JSON.stringify({
+        jsonrpc: "2.0",
+        id: 1,
+        method: "tools/call",
+        params: {
+          name: "query_regulatory_changes",
+          arguments: { county: "Placer", transition_focus: "newly_licensed", days: 30, limit: 25 },
+        },
+      }),
+    });
+    expect(mcpRes.status).toBe(200);
+    const mcpBody = await mcpRes.text();
+    expect(mcpBody).toContain("query_regulatory_changes");
+    expect(mcpBody).toContain("/pro-access?source=mcp&tool=query_regulatory_changes");
+    const mcpEv = capturedEvents.find((e) => e.event === "mcp_tool_called");
+    expect(mcpEv).toBeDefined();
+    expect(mcpEv?.properties).toMatchObject({
+      tool_name: "query_regulatory_changes",
+      tool_category: "b2b_intelligence",
+      access_tier: "free_preview",
+      total_matching: 9,
+      returned_count: 5,
+      truncated_by_preview: true,
+      unreturned_rows_count: 4,
+      b2b_intent_filter: "newly_licensed",
+      is_error: false,
+    });
+
+    // 2. GET /pro-access renders noindex/no-store form and captures page view attribution
+    const getRes = await app.request(
+      "https://californiaresidentialcarefacility.com/pro-access?source=mcp&tool=query_regulatory_changes",
+    );
+    expect(getRes.status).toBe(200);
+    expect(getRes.headers.get("cache-control")).toBe("no-store");
+    expect(getRes.headers.get("x-robots-tag")).toBe("noindex, nofollow");
+    const getHtml = await getRes.text();
+    expect(getHtml).toContain("Request Early Pro Workspace Access");
+    expect(getHtml).toContain("query_regulatory_changes");
+    expect(capturedEvents.find((e) => e.event === "pro_access_page_viewed")?.properties).toMatchObject({
+      source: "mcp",
+      source_tool: "query_regulatory_changes",
+    });
+
+    // 3. POST /pro-access honeypot silently succeeds without DB write or email
+    const hpRes = await app.request("https://californiaresidentialcarefacility.com/pro-access", {
+      method: "POST",
+      headers: { "Content-Type": "application/x-www-form-urlencoded" },
+      body: new URLSearchParams({
+        website_url: "https://spam.example",
+        contact_name: "Bot",
+        email: "bot@spam.example",
+        role: "vendor",
+        preferred_channel: "mcp",
+        wtp_band: "49_149",
+      }).toString(),
+    });
+    expect(hpRes.status).toBe(200);
+    expect(submitCount).toBe(0);
+    expect(sentEmails).toHaveLength(0);
+
+    // 4. POST /pro-access valid submission persists, fires PII-free PostHog event, and sends email
+    const okRes = await app.request("https://californiaresidentialcarefacility.com/pro-access", {
+      method: "POST",
+      headers: { "Content-Type": "application/x-www-form-urlencoded" },
+      body: new URLSearchParams({
+        contact_name: "Jordan Patel",
+        email: "jordan@elderlaw.example",
+        organization: "Pacific Elder Law LLP",
+        role: "elder_law",
+        preferred_channel: "mcp",
+        wtp_band: "49_149",
+        source: "mcp",
+        source_tool: "query_regulatory_changes",
+        use_case_notes: "Weekly Placer & Sacramento newly licensed alerts.",
+      }).toString(),
+    });
+    expect(okRes.status).toBe(200);
+    const okHtml = await okRes.text();
+    expect(okHtml).toContain("Pro early-access request received");
+    expect(sentEmails).toHaveLength(1);
+    expect(sentEmails[0]!.replyTo).toBe("jordan@elderlaw.example");
+    const reqEv = capturedEvents.find((e) => e.event === "pro_access_requested");
+    expect(reqEv?.properties).toMatchObject({
+      role: "elder_law",
+      preferred_channel: "mcp",
+      wtp_band: "49_149",
+      source: "mcp",
+      source_tool: "query_regulatory_changes",
+      has_notes: true,
+    });
+    expect(reqEv?.properties["email"]).toBeUndefined();
+    expect(reqEv?.properties["contact_name"]).toBeUndefined();
+
+    // 5. Validation error (400) and rate-limited (429)
+    const badRes = await app.request("https://californiaresidentialcarefacility.com/pro-access", {
+      method: "POST",
+      headers: { "Content-Type": "application/x-www-form-urlencoded" },
+      body: new URLSearchParams({ contact_name: "A", email: "not-an-email" }).toString(),
+    });
+    expect(badRes.status).toBe(400);
+
+    const rlRes = await app.request("https://californiaresidentialcarefacility.com/pro-access", {
+      method: "POST",
+      headers: { "Content-Type": "application/x-www-form-urlencoded" },
+      body: new URLSearchParams({
+        contact_name: "Jordan Patel",
+        email: "limit@firm.com",
+        role: "vendor",
+        preferred_channel: "mcp",
+        wtp_band: "49_149",
+      }).toString(),
+    });
+    expect(rlRes.status).toBe(429);
   });
 });

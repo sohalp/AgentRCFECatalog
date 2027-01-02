@@ -1,6 +1,12 @@
 import { WebStandardStreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js";
-import { resolveFacilityPeerBenchmark, type ClaimSubmitterRole } from "@rcfe/db/queries";
-import { createRcfeMcpServer } from "@rcfe/mcp/server";
+import {
+  resolveFacilityPeerBenchmark,
+  type ClaimSubmitterRole,
+  type ProAccessChannel,
+  type ProAccessRole,
+  type ProAccessWtpBand,
+} from "@rcfe/db/queries";
+import { createRcfeMcpServer, type McpToolExecutionTelemetry } from "@rcfe/mcp/server";
 import { normalizeFacilityNumber } from "@rcfe/shared";
 import { Hono, type Context } from "hono";
 import { z } from "zod";
@@ -53,6 +59,7 @@ import { GuideDetailPage, GuidesIndexPage } from "./ui/GuidesPage.js";
 import { HomePage } from "./ui/HomePage.js";
 import { InsightsPage } from "./ui/InsightsPage.js";
 import { PrivacyPage, SupportPage, TermsPage } from "./ui/LegalPages.js";
+import { ProAccessPage, type ProAccessFormValues } from "./ui/ProAccessPage.js";
 import { SourcesPage } from "./ui/SourcesPage.js";
 import { Layout } from "./ui/Layout.js";
 import { MAP_CLIENT_JS } from "./ui/map-client.js";
@@ -134,6 +141,55 @@ const ClaimSubmissionSchema = z.object({
   attestation: z.literal("yes", {
     errorMap: () => ({ message: "Please confirm you are an authorized facility representative." }),
   }),
+});
+
+const ProAccessSubmissionSchema = z.object({
+  contact_name: z
+    .string()
+    .trim()
+    .min(2, "Please enter your full name.")
+    .max(120, "Name must be 120 characters or fewer."),
+  email: z
+    .string()
+    .trim()
+    .email("Please enter a valid work email address.")
+    .max(160, "Email must be 160 characters or fewer."),
+  organization: z
+    .string()
+    .trim()
+    .max(160, "Organization must be 160 characters or fewer.")
+    .optional()
+    .transform((v) => (v && v.length > 0 ? v : null)),
+  role: z.enum(
+    ["vendor", "elder_law", "investor", "discharge_planner", "placement_agency", "operator", "other"],
+    {
+      errorMap: () => ({ message: "Please select your primary role." }),
+    },
+  ),
+  preferred_channel: z.enum(["mcp", "rest_api", "csv_email_digest"], {
+    errorMap: () => ({ message: "Please select your preferred delivery channel." }),
+  }),
+  wtp_band: z.enum(["under_49", "49_149", "150_plus", "pay_per_export"], {
+    errorMap: () => ({ message: "Please select a budget / pricing preference." }),
+  }),
+  source: z
+    .string()
+    .trim()
+    .max(32)
+    .optional()
+    .transform((v) => (v && /^[a-z0-9_-]{1,32}$/i.test(v) ? v.toLowerCase() : "direct")),
+  source_tool: z
+    .string()
+    .trim()
+    .max(64)
+    .optional()
+    .transform((v) => (v && /^[a-z0-9_-]{1,64}$/i.test(v) ? v.toLowerCase() : null)),
+  use_case_notes: z
+    .string()
+    .trim()
+    .max(1000, "Use case notes must be 1,000 characters or fewer.")
+    .optional()
+    .transform((v) => (v && v.length > 0 ? v : null)),
 });
 
 async function hashIpForClaimLimit(ip: string | null): Promise<string | null> {
@@ -234,7 +290,7 @@ export function createWebApp(repo: WebRepository, options: CreateWebAppOptions =
     c.json({
       status: "ok",
       service: "california-rcfe-web",
-      version: "0.5.0",
+      version: "0.6.0",
       endpoints: {
         web: "/",
         map: "/map",
@@ -727,8 +783,54 @@ export function createWebApp(repo: WebRepository, options: CreateWebAppOptions =
       );
     }
 
+    const parsedRpc =
+      parsedBody && typeof parsedBody === "object" && !Array.isArray(parsedBody)
+        ? (parsedBody as { method?: string; params?: Record<string, unknown> })
+        : null;
+    const rpcToolArgs =
+      parsedRpc?.method === "tools/call"
+        ? ((parsedRpc.params?.["arguments"] ?? {}) as Record<string, unknown>)
+        : {};
+    let telemetryCapturedByHook = false;
+
     const server = createRcfeMcpServer(repo, {
       publicBaseUrl: resolveBaseUrl(c.req.url, options.baseUrl),
+      accessTier: "free_preview",
+      onToolCompleted: (completed) => {
+        telemetryCapturedByHook = true;
+        analytics.capture(
+          "mcp_tool_called",
+          {
+            transport: "streamable-http",
+            tool_name: completed.toolName,
+            tool_category: completed.toolCategory,
+            access_tier: completed.accessTier,
+            total_matching: completed.totalMatching,
+            returned_count: completed.returnedCount,
+            truncated_by_preview: completed.truncatedByPreview,
+            unreturned_rows_count: completed.unreturnedRowsCount,
+            b2b_intent_filter: completed.b2bIntentFilter,
+            is_error: completed.isError,
+            county: rpcToolArgs["county"] ?? null,
+            city: rpcToolArgs["city"] ?? null,
+            zip: rpcToolArgs["zip"] ?? null,
+            radius_miles: rpcToolArgs["radius_miles"] ?? null,
+            max_capacity: rpcToolArgs["max_capacity"] ?? null,
+            alw_only: rpcToolArgs["alw_only"] ?? null,
+            zero_type_a: rpcToolArgs["zero_type_a"] ?? null,
+            event_filter: rpcToolArgs["event_filter"] ?? null,
+            transition_focus: rpcToolArgs["transition_focus"] ?? null,
+            rank_by: rpcToolArgs["rank_by"] ?? null,
+            days: rpcToolArgs["days"] ?? null,
+            cdss_facility_number: rpcToolArgs["cdss_facility_number"] ?? null,
+            cdss_facility_numbers: rpcToolArgs["cdss_facility_numbers"] ?? null,
+            status_code: 200,
+            duration_ms: completed.durationMs,
+          },
+          meta,
+          waitUntil,
+        );
+      },
     });
     const transport = new WebStandardStreamableHTTPServerTransport({
       sessionIdGenerator: undefined,
@@ -737,13 +839,14 @@ export function createWebApp(repo: WebRepository, options: CreateWebAppOptions =
     await server.connect(transport);
     const response = await transport.handleRequest(c.req.raw, { parsedBody });
 
-    // Record structured MCP analytics asynchronously via waitUntil (never delays response)
-    if (parsedBody && typeof parsedBody === "object" && !Array.isArray(parsedBody)) {
-      const rpc = parsedBody as { method?: string; params?: Record<string, unknown> };
+    // Record initialize & non-handler MCP calls asynchronously via waitUntil (never delays response)
+    if (parsedRpc) {
       const durationMs = Math.round(performance.now() - startedMs);
 
-      if (rpc.method === "initialize") {
-        const clientInfo = rpc.params?.["clientInfo"] as { name?: string; version?: string } | undefined;
+      if (parsedRpc.method === "initialize") {
+        const clientInfo = parsedRpc.params?.["clientInfo"] as
+          | { name?: string; version?: string }
+          | undefined;
         analytics.capture(
           "mcp_initialize",
           {
@@ -755,29 +858,49 @@ export function createWebApp(repo: WebRepository, options: CreateWebAppOptions =
           meta,
           waitUntil,
         );
-      } else if (rpc.method === "tools/call") {
-        const toolName = typeof rpc.params?.["name"] === "string" ? rpc.params["name"] : "unknown";
-        const toolArgs = (rpc.params?.["arguments"] ?? {}) as Record<string, unknown>;
-        analytics.capture(
-          "mcp_tool_called",
-          {
-            transport: "streamable-http",
-            tool_name: toolName,
-            county: toolArgs["county"] ?? null,
-            city: toolArgs["city"] ?? null,
-            zip: toolArgs["zip"] ?? null,
-            radius_miles: toolArgs["radius_miles"] ?? null,
-            max_capacity: toolArgs["max_capacity"] ?? null,
-            alw_only: toolArgs["alw_only"] ?? null,
-            zero_type_a: toolArgs["zero_type_a"] ?? null,
-            cdss_facility_number: toolArgs["cdss_facility_number"] ?? null,
-            cdss_facility_numbers: toolArgs["cdss_facility_numbers"] ?? null,
-            status_code: response.status,
-            duration_ms: durationMs,
-          },
-          meta,
-          waitUntil,
-        );
+      } else if (parsedRpc.method === "tools/call" && !telemetryCapturedByHook) {
+        const toolName =
+          typeof parsedRpc.params?.["name"] === "string" ? parsedRpc.params["name"] : "unknown";
+        const knownTools = new Set([
+          "search_rcfes",
+          "get_facility_profile",
+          "compare_rcfes",
+          "get_california_rcfe_stats",
+          "query_regulatory_changes",
+          "analyze_operator_portfolio",
+          "analyze_county_market",
+        ]);
+        // Only emit fallback when the tool name is unknown or HTTP failed before the tool handler ran
+        if (!knownTools.has(toolName) || response.status >= 400) {
+          analytics.capture(
+            "mcp_tool_called",
+            {
+              transport: "streamable-http",
+              tool_name: toolName,
+              tool_category: "consumer",
+              access_tier: "public",
+              total_matching: null,
+              returned_count: null,
+              truncated_by_preview: false,
+              unreturned_rows_count: 0,
+              b2b_intent_filter: null,
+              is_error: true,
+              county: rpcToolArgs["county"] ?? null,
+              city: rpcToolArgs["city"] ?? null,
+              zip: rpcToolArgs["zip"] ?? null,
+              radius_miles: rpcToolArgs["radius_miles"] ?? null,
+              max_capacity: rpcToolArgs["max_capacity"] ?? null,
+              alw_only: rpcToolArgs["alw_only"] ?? null,
+              zero_type_a: rpcToolArgs["zero_type_a"] ?? null,
+              cdss_facility_number: rpcToolArgs["cdss_facility_number"] ?? null,
+              cdss_facility_numbers: rpcToolArgs["cdss_facility_numbers"] ?? null,
+              status_code: response.status,
+              duration_ms: durationMs,
+            },
+            meta,
+            waitUntil,
+          );
+        }
       }
     }
 
@@ -1122,6 +1245,246 @@ export function createWebApp(repo: WebRepository, options: CreateWebAppOptions =
         webMcpContracts={webMcpContracts}
       >
         <FacilityPage profile={profile} benchmark={benchmark} nearbyPeers={nearbyPeers} />
+      </Layout>,
+    );
+  });
+
+  // B2B Pro Intelligence Early Access Funnel (GET & POST /pro-access — noindex, no-store, $0 Neon capture)
+  app.get("/pro-access", (c) => {
+    const baseUrl = resolveBaseUrl(c.req.url, options.baseUrl);
+    c.header("Cache-Control", "no-store");
+    c.header("X-Robots-Tag", "noindex, nofollow");
+
+    const rawSource = (c.req.query("source") ?? "direct").trim().toLowerCase();
+    const source = /^[a-z0-9_-]{1,32}$/.test(rawSource) ? rawSource : "direct";
+    const rawTool = (c.req.query("tool") ?? "").trim().toLowerCase();
+    const sourceTool = /^[a-z0-9_-]{1,64}$/.test(rawTool) ? rawTool : "";
+
+    const meta = extractRequestMeta(c.req.raw.headers);
+    analytics.capture(
+      "pro_access_page_viewed",
+      {
+        channel: "html",
+        source,
+        source_tool: sourceTool || null,
+      },
+      meta,
+      getSafeWaitUntil(c),
+    );
+
+    return c.html(
+      <Layout
+        title="B2B Pro Intelligence Early Access — California RCFE Catalog"
+        description="Request B2B Pro workspace access for 90-day California CDSS regulatory change feeds, multi-home operator audits, and 58-county market analytics."
+        canonicalUrl={`${baseUrl}/pro-access`}
+        robotsMeta="noindex, nofollow"
+      >
+        <ProAccessPage values={{ source, source_tool: sourceTool }} />
+      </Layout>,
+    );
+  });
+
+  app.post("/pro-access", async (c) => {
+    const baseUrl = resolveBaseUrl(c.req.url, options.baseUrl);
+    c.header("Cache-Control", "no-store");
+    c.header("X-Robots-Tag", "noindex, nofollow");
+
+    const MAX_PRO_BODY_BYTES = 8192;
+    const contentLengthHeader = c.req.header("content-length");
+    if (contentLengthHeader) {
+      const declaredLen = Number.parseInt(contentLengthHeader, 10);
+      if (Number.isFinite(declaredLen) && declaredLen > MAX_PRO_BODY_BYTES) {
+        return c.text("Request payload too large (max 8 KiB).", 413);
+      }
+    }
+
+    const rawText = await c.req.text();
+    if (rawText.length > MAX_PRO_BODY_BYTES) {
+      return c.text("Request payload too large (max 8 KiB).", 413);
+    }
+
+    const form = new URLSearchParams(rawText);
+    const honeypot = (form.get("website_url") ?? "").trim();
+    if (honeypot.length > 0) {
+      return c.html(
+        <Layout
+          title="Pro Access Request Received — California RCFE Catalog"
+          description="B2B Pro Intelligence early access request received."
+          canonicalUrl={`${baseUrl}/pro-access`}
+          robotsMeta="noindex, nofollow"
+        >
+          <ProAccessPage submitted={{ status: "honeypot" }} />
+        </Layout>,
+      );
+    }
+
+    const rawValues: Partial<ProAccessFormValues> = {
+      contact_name: form.get("contact_name") ?? "",
+      email: form.get("email") ?? "",
+      organization: form.get("organization") ?? "",
+      role: (form.get("role") ?? "vendor") as ProAccessRole,
+      preferred_channel: (form.get("preferred_channel") ?? "mcp") as ProAccessChannel,
+      wtp_band: (form.get("wtp_band") ?? "49_149") as ProAccessWtpBand,
+      source: form.get("source") ?? "direct",
+      source_tool: form.get("source_tool") ?? "",
+      use_case_notes: form.get("use_case_notes") ?? "",
+    };
+
+    const parsed = ProAccessSubmissionSchema.safeParse({
+      contact_name: rawValues.contact_name,
+      email: rawValues.email,
+      organization: rawValues.organization,
+      role: form.get("role") ?? "",
+      preferred_channel: form.get("preferred_channel") ?? "",
+      wtp_band: form.get("wtp_band") ?? "",
+      source: rawValues.source,
+      source_tool: rawValues.source_tool,
+      use_case_notes: rawValues.use_case_notes,
+    });
+
+    if (!parsed.success) {
+      const errorMessage = parsed.error.issues.map((i) => i.message).join(" ");
+      return c.html(
+        <Layout
+          title="B2B Pro Intelligence Early Access — California RCFE Catalog"
+          description="Pro access request validation error."
+          canonicalUrl={`${baseUrl}/pro-access`}
+          robotsMeta="noindex, nofollow"
+        >
+          <ProAccessPage values={rawValues} errorMessage={errorMessage} />
+        </Layout>,
+        400,
+      );
+    }
+
+    if (!repo.createProAccessRequest) {
+      return c.html(
+        <Layout
+          title="B2B Pro Intelligence Early Access — California RCFE Catalog"
+          description="Pro access request temporarily unavailable."
+          canonicalUrl={`${baseUrl}/pro-access`}
+          robotsMeta="noindex, nofollow"
+        >
+          <ProAccessPage
+            values={rawValues}
+            errorMessage="Pro access requests are temporarily unavailable. Please try again shortly."
+          />
+        </Layout>,
+        503,
+      );
+    }
+
+    const meta = extractRequestMeta(c.req.raw.headers);
+    const submitterIpHash = await hashIpForClaimLimit(meta.ip);
+    const result = await repo.createProAccessRequest({
+      contactName: parsed.data.contact_name,
+      email: parsed.data.email,
+      organization: parsed.data.organization,
+      role: parsed.data.role,
+      preferredChannel: parsed.data.preferred_channel,
+      wtpBand: parsed.data.wtp_band,
+      source: parsed.data.source,
+      sourceTool: parsed.data.source_tool,
+      useCaseNotes: parsed.data.use_case_notes,
+      submitterIpHash,
+      userAgent: meta.userAgent,
+    });
+
+    if (result.status === "rate_limited") {
+      return c.html(
+        <Layout
+          title="B2B Pro Intelligence Early Access — California RCFE Catalog"
+          description="Too many Pro access requests."
+          canonicalUrl={`${baseUrl}/pro-access`}
+          robotsMeta="noindex, nofollow"
+        >
+          <ProAccessPage
+            values={rawValues}
+            errorMessage="Too many requests were submitted from this network in the last 24 hours. Please try again tomorrow."
+          />
+        </Layout>,
+        429,
+      );
+    }
+
+    const waitUntil = getSafeWaitUntil(c);
+    if (result.status === "created") {
+      // Strictly PII-free PostHog conversion event (no contact name, email, or organization)
+      analytics.capture(
+        "pro_access_requested",
+        {
+          channel: "html",
+          role: parsed.data.role,
+          preferred_channel: parsed.data.preferred_channel,
+          wtp_band: parsed.data.wtp_band,
+          source: parsed.data.source,
+          source_tool: parsed.data.source_tool,
+          has_notes: parsed.data.use_case_notes !== null,
+        },
+        meta,
+        waitUntil,
+      );
+
+      if (options.sendClaimEmail) {
+        const subject = `[RCFE Pro Access #${result.id}] ${parsed.data.role} · ${parsed.data.preferred_channel} (${parsed.data.wtp_band})`;
+        const orgLabel = parsed.data.organization ?? "Not provided";
+        const notesLabel = parsed.data.use_case_notes ?? "None";
+        const sourceLabel = parsed.data.source_tool
+          ? `${parsed.data.source} (tool: ${parsed.data.source_tool})`
+          : parsed.data.source;
+
+        const textLines = [
+          `New B2B Pro Access Request #${result.id}`,
+          ``,
+          `Name: ${parsed.data.contact_name}`,
+          `Email: ${parsed.data.email}`,
+          `Organization: ${orgLabel}`,
+          `Role: ${parsed.data.role}`,
+          `Preferred Channel: ${parsed.data.preferred_channel}`,
+          `Budget / Pricing Band: ${parsed.data.wtp_band}`,
+          `Attribution Source: ${sourceLabel}`,
+          `Use Case Notes: ${notesLabel}`,
+        ].join("\n");
+
+        const html = [
+          `<div style="font-family:-apple-system,BlinkMacSystemFont,Segoe UI,Roboto,sans-serif;max-width:600px;color:#1C1917;line-height:1.5;">`,
+          `<h2 style="margin:0 0 8px;color:#046B99;">New B2B Pro Access Request #${result.id}</h2>`,
+          `<table style="border-collapse:collapse;width:100%;font-size:14px;margin-bottom:14px;">`,
+          `<tr><td style="padding:6px 8px;border:1px solid #E5E2DC;background:#F3F1EC;"><strong>Contact</strong></td><td style="padding:6px 8px;border:1px solid #E5E2DC;">${escapeEmailHtml(parsed.data.contact_name)} &lt;${escapeEmailHtml(parsed.data.email)}&gt;</td></tr>`,
+          `<tr><td style="padding:6px 8px;border:1px solid #E5E2DC;background:#F3F1EC;"><strong>Organization</strong></td><td style="padding:6px 8px;border:1px solid #E5E2DC;">${escapeEmailHtml(orgLabel)}</td></tr>`,
+          `<tr><td style="padding:6px 8px;border:1px solid #E5E2DC;background:#F3F1EC;"><strong>Role</strong></td><td style="padding:6px 8px;border:1px solid #E5E2DC;">${escapeEmailHtml(parsed.data.role)}</td></tr>`,
+          `<tr><td style="padding:6px 8px;border:1px solid #E5E2DC;background:#F3F1EC;"><strong>Preferred Channel</strong></td><td style="padding:6px 8px;border:1px solid #E5E2DC;"><strong>${escapeEmailHtml(parsed.data.preferred_channel)}</strong></td></tr>`,
+          `<tr><td style="padding:6px 8px;border:1px solid #E5E2DC;background:#F3F1EC;"><strong>Pricing Preference</strong></td><td style="padding:6px 8px;border:1px solid #E5E2DC;">${escapeEmailHtml(parsed.data.wtp_band)}</td></tr>`,
+          `<tr><td style="padding:6px 8px;border:1px solid #E5E2DC;background:#F3F1EC;"><strong>Source</strong></td><td style="padding:6px 8px;border:1px solid #E5E2DC;">${escapeEmailHtml(sourceLabel)}</td></tr>`,
+          `<tr><td style="padding:6px 8px;border:1px solid #E5E2DC;background:#F3F1EC;"><strong>Use Case Notes</strong></td><td style="padding:6px 8px;border:1px solid #E5E2DC;">${escapeEmailHtml(notesLabel)}</td></tr>`,
+          `</table>`,
+          `</div>`,
+        ].join("");
+
+        const emailPromise = options
+          .sendClaimEmail({
+            subject,
+            text: textLines,
+            html,
+            replyTo: parsed.data.email,
+          })
+          .catch(() => undefined);
+        if (waitUntil) {
+          waitUntil(emailPromise);
+        } else {
+          void emailPromise;
+        }
+      }
+    }
+
+    return c.html(
+      <Layout
+        title="Pro Access Request Received — California RCFE Catalog"
+        description="Your B2B Pro Intelligence early access request has been received."
+        canonicalUrl={`${baseUrl}/pro-access`}
+        robotsMeta="noindex, nofollow"
+      >
+        <ProAccessPage submitted={{ status: result.status, referenceId: result.id }} />
       </Layout>,
     );
   });

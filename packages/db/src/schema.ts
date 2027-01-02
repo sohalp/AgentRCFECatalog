@@ -299,9 +299,35 @@ export const countyDemographics = pgTable("county_demographics", {
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
 });
 
+export const proAccessRequests = pgTable(
+  "pro_access_requests",
+  {
+    id: bigserial("id", { mode: "number" }).primaryKey(),
+    contactName: varchar("contact_name", { length: 120 }).notNull(),
+    email: varchar("email", { length: 160 }).notNull(),
+    organization: varchar("organization", { length: 160 }),
+    role: varchar("role", { length: 40 }).notNull(),
+    preferredChannel: varchar("preferred_channel", { length: 32 }).notNull(),
+    wtpBand: varchar("wtp_band", { length: 32 }).notNull(),
+    source: varchar("source", { length: 32 }).notNull().default("direct"),
+    sourceTool: varchar("source_tool", { length: 64 }),
+    useCaseNotes: text("use_case_notes"),
+    status: varchar("status", { length: 32 }).notNull().default("new"),
+    submitterIpHash: varchar("submitter_ip_hash", { length: 64 }),
+    userAgent: varchar("user_agent", { length: 256 }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    index("idx_pro_access_created").on(table.createdAt),
+    index("idx_pro_access_ip_created").on(table.submitterIpHash, table.createdAt),
+  ],
+);
+
 export type FacilityRow = typeof facilities.$inferSelect;
 export type NewFacilityRow = typeof facilities.$inferInsert;
 export type SyncRunRow = typeof syncRuns.$inferSelect;
 export type FacilityChangeEventRow = typeof facilityChangeEvents.$inferSelect;
 export type FacilityClaimRequestRow = typeof facilityClaimRequests.$inferSelect;
 export type NewFacilityClaimRequestRow = typeof facilityClaimRequests.$inferInsert;
+export type ProAccessRequestRow = typeof proAccessRequests.$inferSelect;
+export type NewProAccessRequestRow = typeof proAccessRequests.$inferInsert;

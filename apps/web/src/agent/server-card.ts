@@ -9,9 +9,9 @@ export function buildMcpServerCard(baseUrl: string): Record<string, unknown> {
     $schema: "https://static.modelcontextprotocol.io/schemas/v1/server-card.schema.json",
     name: "com.californiaresidentialcarefacility/california-rcfe-catalog",
     title: "California RCFE Catalog",
-    version: "0.5.0",
+    version: "0.6.0",
     description:
-      "Public, deterministic Model Context Protocol server covering all 13,380+ California Residential Care Facilities for the Elderly (RCFEs) with daily CDSS licensing records, Title 22 Type A/B citations, PostGIS radius search, DHCS Medi-Cal Assisted Living Waiver (ALW) eligibility, and interactive MCP Apps UI widgets.",
+      "Public, deterministic Model Context Protocol server covering all 13,380+ California Residential Care Facilities for the Elderly (RCFEs) with daily CDSS licensing records, Title 22 Type A/B citations, PostGIS radius search, DHCS Medi-Cal Assisted Living Waiver (ALW) eligibility, daily CDSS regulatory change diffs, multi-home operator audits, county senior-market benchmarks, and interactive MCP Apps UI widgets.",
     websiteUrl: cleanBase,
     repository: {
       type: "git",

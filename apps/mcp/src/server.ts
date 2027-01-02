@@ -14,8 +14,36 @@ import {
 } from "./ui/generated-app-html.js";
 
 export const MCP_SERVER_NAME = "california-rcfe-catalog";
-export const MCP_SERVER_VERSION = "0.5.0";
+export const MCP_SERVER_VERSION = "0.6.0";
 export const DEFAULT_PUBLIC_BASE_URL = "https://californiaresidentialcarefacility.com";
+
+export const B2B_PREVIEW_ROW_CAP = 5;
+export const B2B_PREVIEW_MAX_DAYS = 14;
+
+export type B2bAccessTier = "free_preview" | "pro";
+
+export interface B2bAccessMeta {
+  tier: B2bAccessTier;
+  preview_cap: number | null;
+  total_matching: number;
+  returned: number;
+  truncated_by_preview: boolean;
+  unreturned_rows_count: number;
+  unlock_url: string | null;
+}
+
+export interface McpToolExecutionTelemetry {
+  toolName: string;
+  toolCategory: "consumer" | "b2b_intelligence";
+  accessTier: "public" | B2bAccessTier;
+  totalMatching: number | null;
+  returnedCount: number | null;
+  truncatedByPreview: boolean;
+  unreturnedRowsCount: number;
+  b2bIntentFilter: string | null;
+  durationMs: number;
+  isError: boolean;
+}
 
 const MCP_APP_TOOL_META: Record<string, unknown> = {
   ui: {
@@ -27,6 +55,8 @@ const MCP_APP_TOOL_META: Record<string, unknown> = {
 
 export interface CreateRcfeMcpServerOptions {
   publicBaseUrl?: string;
+  accessTier?: B2bAccessTier;
+  onToolCompleted?: (telemetry: McpToolExecutionTelemetry) => void;
 }
 
 const SearchRcfesInputSchema = {
@@ -139,11 +169,150 @@ const GetStatsInputSchema = {
     .describe("Optional California county name (e.g. 'Placer'). Omit for statewide California totals."),
 };
 
+const QueryRegulatoryChangesInputSchema = {
+  county: z
+    .string()
+    .trim()
+    .min(2)
+    .max(64)
+    .optional()
+    .describe("Optional California county name (e.g. 'Placer', 'Sacramento', 'Los Angeles')."),
+  event_filter: z
+    .enum([
+      "all",
+      "type_a_increase",
+      "status_changed",
+      "citations_changed",
+      "administrator_changed",
+      "capacity_changed",
+      "alw_changed",
+      "facility_added",
+      "clinical_clearance_changed",
+    ])
+    .default("all")
+    .describe("Filter CDSS/DHCS regulatory change events by category."),
+  transition_focus: z
+    .enum(["any", "newly_licensed", "entered_probation", "closed"])
+    .default("any")
+    .describe(
+      "Optional shorthand filter on license transitions: 'newly_licensed' (Pending->Licensed or newly added Licensed home), 'entered_probation', or 'closed'.",
+    ),
+  days: z
+    .number()
+    .int()
+    .min(1)
+    .max(90)
+    .default(14)
+    .describe("Lookback window in days (1–90; free preview caps at 14 days, Pro unlocks up to 90 days)."),
+  limit: z
+    .number()
+    .int()
+    .min(1)
+    .max(100)
+    .default(5)
+    .describe("Maximum events to return (free preview caps at 5 rows; Pro unlocks up to 100 rows)."),
+};
+
+const AnalyzeOperatorPortfolioInputSchema = {
+  licensee_query: z
+    .string()
+    .trim()
+    .min(3)
+    .max(120)
+    .optional()
+    .describe(
+      "Licensee entity name or substring (e.g. 'OAKMONT', 'BELMONT VILLAGE'). Provide this or cdss_facility_number.",
+    ),
+  cdss_facility_number: z
+    .string()
+    .trim()
+    .min(7)
+    .max(12)
+    .optional()
+    .describe("Optional 9-digit CDSS Facility Number to resolve its licensee and audit all sister California facilities."),
+  include_closed: z
+    .boolean()
+    .default(true)
+    .describe("Include historical Closed facilities operated by this licensee."),
+  limit: z
+    .number()
+    .int()
+    .min(1)
+    .max(100)
+    .default(5)
+    .describe("Maximum portfolio facilities to list (free preview caps at 5 rows; Pro unlocks up to 100 rows)."),
+};
+
+const AnalyzeCountyMarketInputSchema = {
+  counties: z
+    .array(z.string().trim().min(2).max(64))
+    .max(15)
+    .optional()
+    .describe("Optional list of specific California counties to compare. Omit to rank across all 58 California counties."),
+  rank_by: z
+    .enum([
+      "underserved_beds_per_1k_75_plus",
+      "highest_senior_75_plus_pop",
+      "highest_median_income",
+      "most_pending_openings",
+      "highest_alw_coverage",
+      "highest_zero_type_a_rate",
+    ])
+    .default("underserved_beds_per_1k_75_plus")
+    .describe("Market opportunity or compliance ranking metric."),
+  min_senior_75_plus_pop: z
+    .number()
+    .int()
+    .nonnegative()
+    .default(5000)
+    .describe("Minimum 75+ senior population threshold when ranking statewide (default 5,000; ignored if counties[] is specified)."),
+  limit: z
+    .number()
+    .int()
+    .min(1)
+    .max(58)
+    .default(5)
+    .describe("Maximum ranked counties to return (free preview caps at 5; Pro unlocks all 58 California counties)."),
+};
+
+function buildB2bAccessMeta(params: {
+  tier: B2bAccessTier;
+  previewCap: number;
+  totalMatching: number;
+  returned: number;
+  extraTruncated?: boolean;
+  publicBaseUrl: string;
+  toolName: string;
+}): B2bAccessMeta {
+  const unreturned = Math.max(0, params.totalMatching - params.returned);
+  const truncated =
+    params.tier === "free_preview" && (unreturned > 0 || Boolean(params.extraTruncated));
+  return {
+    tier: params.tier,
+    preview_cap: params.tier === "free_preview" ? params.previewCap : null,
+    total_matching: params.totalMatching,
+    returned: params.returned,
+    truncated_by_preview: truncated,
+    unreturned_rows_count: unreturned,
+    unlock_url: truncated
+      ? `${params.publicBaseUrl}/pro-access?source=mcp&tool=${encodeURIComponent(params.toolName)}`
+      : null,
+  };
+}
+
 export function createRcfeMcpServer(
   repo: RcfeRepository,
   options: CreateRcfeMcpServerOptions = {},
 ): McpServer {
   const publicBaseUrl = (options.publicBaseUrl ?? DEFAULT_PUBLIC_BASE_URL).replace(/\/+$/, "");
+  const accessTier: B2bAccessTier = options.accessTier ?? "free_preview";
+  const reportTelemetry = (t: McpToolExecutionTelemetry): void => {
+    try {
+      options.onToolCompleted?.(t);
+    } catch {
+      // Telemetry hooks must never fail MCP tool execution
+    }
+  };
   const server = new McpServer({
     name: MCP_SERVER_NAME,
     version: MCP_SERVER_VERSION,
@@ -167,7 +336,20 @@ export function createRcfeMcpServer(
       _meta: MCP_APP_TOOL_META,
     },
     async (args) => {
+      const startedAt = Date.now();
       if ((args.lat !== undefined) !== (args.lng !== undefined)) {
+        reportTelemetry({
+          toolName: "search_rcfes",
+          toolCategory: "consumer",
+          accessTier: "public",
+          totalMatching: null,
+          returnedCount: 0,
+          truncatedByPreview: false,
+          unreturnedRowsCount: 0,
+          b2bIntentFilter: null,
+          durationMs: Date.now() - startedAt,
+          isError: true,
+        });
         return {
           isError: true,
           content: [
@@ -179,6 +361,18 @@ export function createRcfeMcpServer(
         };
       }
       if (args.lat !== undefined && args.radius_miles === undefined) {
+        reportTelemetry({
+          toolName: "search_rcfes",
+          toolCategory: "consumer",
+          accessTier: "public",
+          totalMatching: null,
+          returnedCount: 0,
+          truncatedByPreview: false,
+          unreturnedRowsCount: 0,
+          b2bIntentFilter: null,
+          durationMs: Date.now() - startedAt,
+          isError: true,
+        });
         return {
           isError: true,
           content: [
@@ -228,6 +422,19 @@ export function createRcfeMcpServer(
         })),
       };
 
+      reportTelemetry({
+        toolName: "search_rcfes",
+        toolCategory: "consumer",
+        accessTier: "public",
+        totalMatching: page.totalMatching,
+        returnedCount: page.hits.length,
+        truncatedByPreview: false,
+        unreturnedRowsCount: 0,
+        b2bIntentFilter: null,
+        durationMs: Date.now() - startedAt,
+        isError: false,
+      });
+
       return {
         content: [
           {
@@ -258,10 +465,23 @@ export function createRcfeMcpServer(
       _meta: MCP_APP_TOOL_META,
     },
     async ({ cdss_facility_number }) => {
+      const startedAt = Date.now();
       const normalizedId = normalizeFacilityNumber(cdss_facility_number);
       const profile = await repo.getDetailedFacilityProfile(normalizedId);
 
       if (!profile) {
+        reportTelemetry({
+          toolName: "get_facility_profile",
+          toolCategory: "consumer",
+          accessTier: "public",
+          totalMatching: 0,
+          returnedCount: 0,
+          truncatedByPreview: false,
+          unreturnedRowsCount: 0,
+          b2bIntentFilter: null,
+          durationMs: Date.now() - startedAt,
+          isError: true,
+        });
         return {
           isError: true,
           content: [
@@ -295,6 +515,19 @@ export function createRcfeMcpServer(
         recent_complaints: profile.recentComplaints,
       };
 
+      reportTelemetry({
+        toolName: "get_facility_profile",
+        toolCategory: "consumer",
+        accessTier: "public",
+        totalMatching: 1,
+        returnedCount: 1,
+        truncatedByPreview: false,
+        unreturnedRowsCount: 0,
+        b2bIntentFilter: null,
+        durationMs: Date.now() - startedAt,
+        isError: false,
+      });
+
       return {
         content: [
           {
@@ -325,6 +558,7 @@ export function createRcfeMcpServer(
       _meta: MCP_APP_TOOL_META,
     },
     async ({ cdss_facility_numbers }) => {
+      const startedAt = Date.now();
       const comparison = await repo.compareFacilities(cdss_facility_numbers);
 
       const summaryRows = comparison.facilities.map((f) => ({
@@ -360,6 +594,19 @@ export function createRcfeMcpServer(
         full_profiles: comparison.facilities,
       };
 
+      reportTelemetry({
+        toolName: "compare_rcfes",
+        toolCategory: "consumer",
+        accessTier: "public",
+        totalMatching: comparison.facilities.length,
+        returnedCount: comparison.facilities.length,
+        truncatedByPreview: false,
+        unreturnedRowsCount: 0,
+        b2bIntentFilter: null,
+        durationMs: Date.now() - startedAt,
+        isError: false,
+      });
+
       return {
         content: [
           {
@@ -389,6 +636,7 @@ export function createRcfeMcpServer(
       },
     },
     async ({ county }) => {
+      const startedAt = Date.now();
       const summary = await repo.getCountyCatalogSummary(county);
       const payload = {
         kind: "get_california_rcfe_stats" as const,
@@ -422,6 +670,462 @@ export function createRcfeMcpServer(
             }
           : null,
       };
+
+      reportTelemetry({
+        toolName: "get_california_rcfe_stats",
+        toolCategory: "consumer",
+        accessTier: "public",
+        totalMatching: summary.totals.totalFacilities,
+        returnedCount: 1,
+        truncatedByPreview: false,
+        unreturnedRowsCount: 0,
+        b2bIntentFilter: null,
+        durationMs: Date.now() - startedAt,
+        isError: false,
+      });
+
+      return {
+        content: [
+          {
+            type: "text" as const,
+            text: JSON.stringify(payload, null, 2),
+          },
+        ],
+        structuredContent: payload,
+      };
+    },
+  );
+
+  // Tool 5 (B2B Intelligence): Regulatory & Enforcement Change Feed
+  server.registerTool(
+    "query_regulatory_changes",
+    {
+      title: "Query California RCFE Regulatory & Enforcement Changes",
+      description:
+        "Use this when the user asks about recent California RCFE regulatory activity, newly licensed homes (Pending to Licensed), new probation actions, facility closures, recent Type A citation increases, administrator turnover, bed capacity expansions, or Medi-Cal ALW roster changes across California or a specific county. Returns deterministic daily CDSS/DHCS diff events with full summary totals (free preview returns up to 5 events over 14 days).",
+      inputSchema: QueryRegulatoryChangesInputSchema,
+      annotations: {
+        title: "Query California RCFE Regulatory & Enforcement Changes",
+        readOnlyHint: true,
+        destructiveHint: false,
+        idempotentHint: true,
+        openWorldHint: false,
+      },
+    },
+    async (args) => {
+      const startedAt = Date.now();
+      const intentFilter =
+        args.transition_focus !== "any" ? args.transition_focus : args.event_filter;
+
+      if (!repo.getRecentFacilityChanges) {
+        reportTelemetry({
+          toolName: "query_regulatory_changes",
+          toolCategory: "b2b_intelligence",
+          accessTier,
+          totalMatching: null,
+          returnedCount: 0,
+          truncatedByPreview: false,
+          unreturnedRowsCount: 0,
+          b2bIntentFilter: intentFilter,
+          durationMs: Date.now() - startedAt,
+          isError: true,
+        });
+        return {
+          isError: true,
+          content: [
+            {
+              type: "text" as const,
+              text: "Regulatory change feed is unavailable in this server configuration.",
+            },
+          ],
+        };
+      }
+
+      const effectiveDays =
+        accessTier === "free_preview" ? Math.min(args.days, B2B_PREVIEW_MAX_DAYS) : args.days;
+      const effectiveLimit =
+        accessTier === "free_preview" ? Math.min(args.limit, B2B_PREVIEW_ROW_CAP) : args.limit;
+      const daysTruncated = accessTier === "free_preview" && args.days > B2B_PREVIEW_MAX_DAYS;
+
+      const feed = await repo.getRecentFacilityChanges({
+        county: args.county,
+        eventFilter: args.event_filter,
+        transitionFocus: args.transition_focus,
+        days: effectiveDays,
+        limit: effectiveLimit,
+      });
+
+      const totalMatching = feed.totalMatchingFiltered ?? feed.events.length;
+      const access = buildB2bAccessMeta({
+        tier: accessTier,
+        previewCap: B2B_PREVIEW_ROW_CAP,
+        totalMatching,
+        returned: feed.events.length,
+        extraTruncated: daysTruncated,
+        publicBaseUrl,
+        toolName: "query_regulatory_changes",
+      });
+
+      const payload = {
+        kind: "query_regulatory_changes" as const,
+        scope_county: feed.county ?? "STATEWIDE CALIFORNIA",
+        window_days: feed.days,
+        requested_days: args.days,
+        event_filter: feed.eventFilter,
+        transition_focus: feed.transitionFocus ?? args.transition_focus,
+        totals: {
+          total_events: feed.totals.totalEvents,
+          status_changed: feed.totals.statusChanged,
+          citations_changed: feed.totals.citationsChanged,
+          type_a_increases: feed.totals.typeAIncreases,
+          administrator_changed: feed.totals.administratorChanged,
+          capacity_changed: feed.totals.capacityChanged,
+          alw_changed: feed.totals.alwChanged,
+          facility_added: feed.totals.facilityAdded,
+          clinical_clearance_changed: feed.totals.clinicalClearanceChanged,
+        },
+        access,
+        events: feed.events.map((ev) => ({
+          detected_at: ev.detectedAt,
+          event_type: ev.eventType,
+          field_name: ev.fieldName,
+          old_value: ev.oldValue,
+          new_value: ev.newValue,
+          type_a_delta: ev.typeADelta,
+          type_b_delta: ev.typeBDelta,
+          cdss_facility_number: ev.cdssFacilityNumber,
+          facility_name: ev.facilityName,
+          city: ev.city,
+          county: ev.county,
+          license_status: ev.licenseStatus,
+          capacity: ev.capacity,
+          ...(accessTier === "pro"
+            ? {
+                licensee: ev.licensee ?? null,
+                administrator: ev.administrator ?? null,
+                phone: ev.phone ?? null,
+              }
+            : {}),
+          canonical_url: `${publicBaseUrl}/facility/${ev.cdssFacilityNumber}`,
+          source_url:
+            ev.sourceUrl ??
+            `https://www.ccld.dss.ca.gov/carefacilitysearch/FacDetail/${ev.cdssFacilityNumber}`,
+        })),
+        live_feed_url: `${publicBaseUrl}/changes`,
+      };
+
+      reportTelemetry({
+        toolName: "query_regulatory_changes",
+        toolCategory: "b2b_intelligence",
+        accessTier,
+        totalMatching,
+        returnedCount: feed.events.length,
+        truncatedByPreview: access.truncated_by_preview,
+        unreturnedRowsCount: access.unreturned_rows_count,
+        b2bIntentFilter: intentFilter,
+        durationMs: Date.now() - startedAt,
+        isError: false,
+      });
+
+      return {
+        content: [
+          {
+            type: "text" as const,
+            text: JSON.stringify(payload, null, 2),
+          },
+        ],
+        structuredContent: payload,
+      };
+    },
+  );
+
+  // Tool 6 (B2B Intelligence): Multi-Facility Operator / Licensee Portfolio Audit
+  server.registerTool(
+    "analyze_operator_portfolio",
+    {
+      title: "Audit California RCFE Operator / Licensee Portfolio",
+      description:
+        "Use this when the user wants to audit all California senior care homes operated by a specific licensee, chain, or parent organization (by licensee name substring or by resolving a 9-digit CDSS Facility Number to its sister facilities). Returns portfolio-wide licensed/probation/closed counts, total licensed beds, aggregate Type A/B citations, counties covered, and risk-prioritized facility records (free preview returns up to 5 facilities).",
+      inputSchema: AnalyzeOperatorPortfolioInputSchema,
+      annotations: {
+        title: "Audit California RCFE Operator / Licensee Portfolio",
+        readOnlyHint: true,
+        destructiveHint: false,
+        idempotentHint: true,
+        openWorldHint: false,
+      },
+    },
+    async (args) => {
+      const startedAt = Date.now();
+      const intentFilter = args.cdss_facility_number ? "facility_to_portfolio" : "licensee_lookup";
+
+      if (!args.licensee_query && !args.cdss_facility_number) {
+        reportTelemetry({
+          toolName: "analyze_operator_portfolio",
+          toolCategory: "b2b_intelligence",
+          accessTier,
+          totalMatching: 0,
+          returnedCount: 0,
+          truncatedByPreview: false,
+          unreturnedRowsCount: 0,
+          b2bIntentFilter: intentFilter,
+          durationMs: Date.now() - startedAt,
+          isError: true,
+        });
+        return {
+          isError: true,
+          content: [
+            {
+              type: "text" as const,
+              text: "Provide either 'licensee_query' (at least 3 characters) or 'cdss_facility_number' to analyze an operator portfolio.",
+            },
+          ],
+        };
+      }
+
+      if (!repo.searchOperatorPortfolio) {
+        reportTelemetry({
+          toolName: "analyze_operator_portfolio",
+          toolCategory: "b2b_intelligence",
+          accessTier,
+          totalMatching: null,
+          returnedCount: 0,
+          truncatedByPreview: false,
+          unreturnedRowsCount: 0,
+          b2bIntentFilter: intentFilter,
+          durationMs: Date.now() - startedAt,
+          isError: true,
+        });
+        return {
+          isError: true,
+          content: [
+            {
+              type: "text" as const,
+              text: "Operator portfolio analysis is unavailable in this server configuration.",
+            },
+          ],
+        };
+      }
+
+      const effectiveLimit =
+        accessTier === "free_preview" ? Math.min(args.limit, B2B_PREVIEW_ROW_CAP) : args.limit;
+
+      const result = await repo.searchOperatorPortfolio({
+        licenseeQuery: args.licensee_query,
+        cdssFacilityNumber: args.cdss_facility_number,
+        includeClosed: args.include_closed,
+        limit: effectiveLimit,
+      });
+
+      if (!result) {
+        reportTelemetry({
+          toolName: "analyze_operator_portfolio",
+          toolCategory: "b2b_intelligence",
+          accessTier,
+          totalMatching: 0,
+          returnedCount: 0,
+          truncatedByPreview: false,
+          unreturnedRowsCount: 0,
+          b2bIntentFilter: intentFilter,
+          durationMs: Date.now() - startedAt,
+          isError: true,
+        });
+        return {
+          isError: true,
+          content: [
+            {
+              type: "text" as const,
+              text: JSON.stringify(
+                {
+                  error: "OPERATOR_NOT_FOUND",
+                  message:
+                    "No matching California RCFE licensee portfolio found for the provided facility number or query.",
+                },
+                null,
+                2,
+              ),
+            },
+          ],
+        };
+      }
+
+      const access = buildB2bAccessMeta({
+        tier: accessTier,
+        previewCap: B2B_PREVIEW_ROW_CAP,
+        totalMatching: result.totalMatching,
+        returned: result.facilities.length,
+        publicBaseUrl,
+        toolName: "analyze_operator_portfolio",
+      });
+
+      const payload = {
+        kind: "analyze_operator_portfolio" as const,
+        query_label: result.queryLabel,
+        resolved_from_facility_number: result.resolvedFromFacilityNumber,
+        matched_licensees: result.matchedLicensees,
+        portfolio_summary: {
+          total_facilities: result.summary.totalFacilities,
+          licensed_facilities: result.summary.licensedFacilities,
+          pending_facilities: result.summary.pendingFacilities,
+          probation_facilities: result.summary.probationFacilities,
+          closed_facilities: result.summary.closedFacilities,
+          total_licensed_beds: result.summary.totalLicensedBeds,
+          total_type_a_citations: result.summary.totalTypeACitations,
+          total_type_b_citations: result.summary.totalTypeBCitations,
+          alw_facilities: result.summary.alwFacilities,
+          counties_covered: result.summary.countiesCovered,
+        },
+        access,
+        facilities: result.facilities.map((fac) => ({
+          cdss_facility_number: fac.cdssFacilityNumber,
+          name: fac.name,
+          licensee: fac.licensee,
+          city: fac.city,
+          county: fac.county,
+          license_status: fac.licenseStatus,
+          capacity: fac.capacity,
+          accepts_alw_medi_cal: fac.acceptsAlwMediCal,
+          type_a_citations: fac.typeACitations,
+          type_b_citations: fac.typeBCitations,
+          substantiated_complaints: fac.substantiatedComplaints,
+          last_visit_date: fac.lastVisitDate,
+          canonical_url: `${publicBaseUrl}/facility/${fac.cdssFacilityNumber}`,
+          source_url: fac.sourceUrl,
+        })),
+      };
+
+      reportTelemetry({
+        toolName: "analyze_operator_portfolio",
+        toolCategory: "b2b_intelligence",
+        accessTier,
+        totalMatching: result.totalMatching,
+        returnedCount: result.facilities.length,
+        truncatedByPreview: access.truncated_by_preview,
+        unreturnedRowsCount: access.unreturned_rows_count,
+        b2bIntentFilter: intentFilter,
+        durationMs: Date.now() - startedAt,
+        isError: false,
+      });
+
+      return {
+        content: [
+          {
+            type: "text" as const,
+            text: JSON.stringify(payload, null, 2),
+          },
+        ],
+        structuredContent: payload,
+      };
+    },
+  );
+
+  // Tool 7 (B2B Intelligence): Multi-County Supply, Demographics & Pipeline Ranking
+  server.registerTool(
+    "analyze_county_market",
+    {
+      title: "Rank California County Senior Care Markets",
+      description:
+        "Use this when the user wants to compare or rank California counties on senior care supply vs. US Census 75+ senior demand (beds per 1,000 seniors 75+), median household income, Pending facility openings pipeline, Medi-Cal ALW saturation, or zero-Type-A compliance rates. Returns statewide benchmarks and ranked county metrics (free preview returns up to 5 counties).",
+      inputSchema: AnalyzeCountyMarketInputSchema,
+      annotations: {
+        title: "Rank California County Senior Care Markets",
+        readOnlyHint: true,
+        destructiveHint: false,
+        idempotentHint: true,
+        openWorldHint: false,
+      },
+    },
+    async (args) => {
+      const startedAt = Date.now();
+      const intentFilter = args.rank_by;
+
+      if (!repo.rankCountyMarkets) {
+        reportTelemetry({
+          toolName: "analyze_county_market",
+          toolCategory: "b2b_intelligence",
+          accessTier,
+          totalMatching: null,
+          returnedCount: 0,
+          truncatedByPreview: false,
+          unreturnedRowsCount: 0,
+          b2bIntentFilter: intentFilter,
+          durationMs: Date.now() - startedAt,
+          isError: true,
+        });
+        return {
+          isError: true,
+          content: [
+            {
+              type: "text" as const,
+              text: "County market analysis is unavailable in this server configuration.",
+            },
+          ],
+        };
+      }
+
+      const effectiveLimit =
+        accessTier === "free_preview" ? Math.min(args.limit, B2B_PREVIEW_ROW_CAP) : args.limit;
+
+      const market = await repo.rankCountyMarkets({
+        counties: args.counties,
+        rankBy: args.rank_by,
+        minSenior75PlusPop: args.min_senior_75_plus_pop,
+        limit: effectiveLimit,
+      });
+
+      const access = buildB2bAccessMeta({
+        tier: accessTier,
+        previewCap: B2B_PREVIEW_ROW_CAP,
+        totalMatching: market.totalMatching,
+        returned: market.counties.length,
+        publicBaseUrl,
+        toolName: "analyze_county_market",
+      });
+
+      const payload = {
+        kind: "analyze_county_market" as const,
+        rank_by: market.rankBy,
+        min_senior_75_plus_pop: market.minSenior75PlusPop,
+        statewide_benchmarks: {
+          licensed_homes: market.statewideBenchmarks.licensedHomes,
+          licensed_beds: market.statewideBenchmarks.licensedBeds,
+          pending_homes: market.statewideBenchmarks.pendingHomes,
+          alw_licensed_homes: market.statewideBenchmarks.alwLicensedHomes,
+          zero_type_a_rate_pct: market.statewideBenchmarks.zeroTypeARatePct,
+          pop_75_plus: market.statewideBenchmarks.pop75Plus,
+          beds_per_1k_seniors_75_plus: market.statewideBenchmarks.bedsPer1kSeniors75Plus,
+        },
+        access,
+        counties: market.counties.map((row) => ({
+          rank: row.rank,
+          county: row.county,
+          licensed_homes: row.licensedHomes,
+          licensed_beds: row.licensedBeds,
+          pending_homes: row.pendingHomes,
+          probation_homes: row.probationHomes,
+          alw_licensed_homes: row.alwLicensedHomes,
+          zero_type_a_rate_pct: row.zeroTypeARatePct,
+          pop_75_plus: row.pop75Plus,
+          pop_85_plus: row.pop85Plus,
+          median_household_income: row.medianHouseholdIncome,
+          beds_per_1k_seniors_75_plus: row.bedsPer1kSeniors75Plus,
+          county_url: `${publicBaseUrl}/county/${row.slug}`,
+        })),
+        data_atlas_url: `${publicBaseUrl}/insights`,
+      };
+
+      reportTelemetry({
+        toolName: "analyze_county_market",
+        toolCategory: "b2b_intelligence",
+        accessTier,
+        totalMatching: market.totalMatching,
+        returnedCount: market.counties.length,
+        truncatedByPreview: access.truncated_by_preview,
+        unreturnedRowsCount: access.unreturned_rows_count,
+        b2bIntentFilter: intentFilter,
+        durationMs: Date.now() - startedAt,
+        isError: false,
+      });
 
       return {
         content: [
@@ -588,6 +1292,30 @@ export function createRcfeMcpServer(
         },
       ],
     }),
+  );
+
+  // Prompt 4 (B2B): Newly licensed RCFEs & county market supply brief
+  server.prompt(
+    "find_newly_licensed_rcfes_by_county",
+    "Pull newly licensed California RCFEs (Pending -> Licensed) and county senior-housing supply metrics for a target county.",
+    {
+      county: z.string().min(2).describe("California county name (e.g. Sacramento, Placer, Orange)"),
+      days: z.string().optional().describe("Lookback window in days (default '14')"),
+    },
+    async ({ county, days }) => {
+      const lookback = days?.trim() || "14";
+      return {
+        messages: [
+          {
+            role: "user",
+            content: {
+              type: "text",
+              text: `Call query_regulatory_changes with county="${county}", transition_focus="newly_licensed", days=${lookback} and analyze_county_market with counties=["${county}"]. Summarize the newly licensed homes with CDSS facility numbers, capacities, canonical_url, and official CDSS source_url, note the county's beds per 1,000 seniors 75+ vs. California statewide benchmark, and mention if additional matching events are available via the unlock_url.`,
+            },
+          },
+        ],
+      };
+    },
   );
 
   return server;

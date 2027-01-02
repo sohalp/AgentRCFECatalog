@@ -282,6 +282,23 @@ export function ChangesPage(props: {
           </div>
         )}
       </section>
+
+      <section class="panel" aria-labelledby="changes-pro-heading" style="margin-top:1.25rem;">
+        <div class="viz-header" style="align-items:center;gap:1rem;">
+          <div>
+            <h2 id="changes-pro-heading" style="margin:0;">
+              Need 90-Day Exports, Multi-Home Licensee Audits, or MCP Pro Access?
+            </h2>
+            <p class="viz-subtitle" style="margin:0.25rem 0 0;">
+              Built for elder-law attorneys, senior-housing investors, discharge planners, and care vendors. Pure
+              regulatory data licensing — consumer searches and Medi-Cal ALW directories remain 100% free.
+            </p>
+          </div>
+          <a class="btn-primary" href="/pro-access?source=changes" rel="nofollow" style="white-space:nowrap;">
+            Request B2B Pro Access
+          </a>
+        </div>
+      </section>
     </>
   );
 }

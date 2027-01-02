@@ -13,6 +13,8 @@ export interface RequestAnalyticsMeta {
   country: string | null;
   region: string | null;
   origin: string | null;
+  /** Optional non-PII authenticated B2B workspace identifier (Stage 2+ cohort retention). */
+  workspaceId?: string | null;
 }
 
 export interface AnalyticsTracker {
@@ -312,7 +314,10 @@ export function createPostHogTracker(options: {
 
       const task = (async () => {
         try {
-          const distinctId = await computePrivacySafeDistinctId(meta.ip, meta.userAgent);
+          const cleanWorkspaceId = meta.workspaceId?.trim();
+          const distinctId = cleanWorkspaceId
+            ? `ws_${cleanWorkspaceId}`
+            : await computePrivacySafeDistinctId(meta.ip, meta.userAgent);
           await fetchFn(`${host}/capture/`, {
             method: "POST",
             headers: { "Content-Type": "application/json" },

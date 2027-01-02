@@ -995,6 +995,110 @@ async function main(): Promise<void> {
       }),
     );
 
+    // -----------------------------------------------------------------------
+    // Eval 16: B2B Intelligence MCP Tools (Stage 1 Preview Caps, Provenance & /pro-access)
+    // -----------------------------------------------------------------------
+    results.push(
+      await runEval("16_b2b_mcp_intelligence_tools", async () => {
+        async function callMcpTool(name: string, args: Record<string, unknown>) {
+          const t0 = performance.now();
+          const res = await fetch(`${baseUrl}/mcp`, {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json",
+              Accept: "application/json, text/event-stream",
+            },
+            body: JSON.stringify({
+              jsonrpc: "2.0",
+              id: 1,
+              method: "tools/call",
+              params: { name, arguments: args },
+            }),
+          });
+          const elapsedMs = Math.round(performance.now() - t0);
+          assert.equal(res.status, 200, `${name} returned HTTP ${res.status}`);
+          const raw = await res.text();
+          // Handle either direct JSON or SSE `data: {...}` framing
+          const dataLine = raw
+            .split("\n")
+            .find((line) => line.startsWith("data:"))
+            ?.slice(5)
+            .trim();
+          const rpc = JSON.parse(dataLine ?? raw) as {
+            result?: {
+              isError?: boolean;
+              structuredContent?: Record<string, unknown>;
+              content?: Array<{ text?: string }>;
+            };
+          };
+          assert.ok(rpc.result && !rpc.result.isError, `${name} returned MCP tool error`);
+          const payload =
+            rpc.result.structuredContent ?? JSON.parse(rpc.result.content?.[0]?.text ?? "{}");
+          return { payload: payload as Record<string, unknown>, elapsedMs };
+        }
+
+        const [changesCall, portfolioCall, marketCall, proPageRes, healthRes] = await Promise.all([
+          callMcpTool("query_regulatory_changes", { days: 60, limit: 25 }),
+          callMcpTool("analyze_operator_portfolio", { licensee_query: "OAKMONT", limit: 25 }),
+          callMcpTool("analyze_county_market", {
+            rank_by: "underserved_beds_per_1k_75_plus",
+            min_senior_75_plus_pop: 10000,
+            limit: 25,
+          }),
+          fetch(`${baseUrl}/pro-access?source=mcp&tool=query_regulatory_changes`),
+          fetch(`${baseUrl}/health`),
+        ]);
+
+        const chAccess = changesCall.payload["access"] as Record<string, unknown>;
+        const chEvents = changesCall.payload["events"] as Array<Record<string, unknown>>;
+        assert.equal(changesCall.payload["window_days"], 14, "Expected 14-day preview cap");
+        assert.ok(chEvents.length <= 5, `Expected <=5 preview change events, got ${chEvents.length}`);
+        assert.equal(chAccess["tier"], "free_preview");
+
+        const opAccess = portfolioCall.payload["access"] as Record<string, unknown>;
+        const opFacilities = portfolioCall.payload["facilities"] as Array<Record<string, unknown>>;
+        assert.ok(opFacilities.length >= 1 && opFacilities.length <= 5, "Expected 1..5 preview portfolio facilities");
+        assert.ok(
+          opFacilities.every(
+            (f) =>
+              typeof f["canonical_url"] === "string" &&
+              typeof f["source_url"] === "string" &&
+              String(f["source_url"]).startsWith("https://"),
+          ),
+          "Missing deterministic provenance URLs on operator portfolio facilities",
+        );
+        assert.equal(opAccess["tier"], "free_preview");
+
+        const mktAccess = marketCall.payload["access"] as Record<string, unknown>;
+        const mktCounties = marketCall.payload["counties"] as Array<Record<string, unknown>>;
+        assert.equal(mktCounties.length, 5, "Expected 5 ranked counties in preview");
+        assert.equal(mktAccess["truncated_by_preview"], true, "Expected county market preview truncation");
+        assert.ok(
+          typeof mktAccess["unlock_url"] === "string" &&
+            String(mktAccess["unlock_url"]).includes("/pro-access?source=mcp&tool=analyze_county_market"),
+          "Missing unlock_url on truncated market response",
+        );
+
+        assert.equal(proPageRes.status, 200);
+        assert.equal(proPageRes.headers.get("cache-control"), "no-store");
+        assert.equal(proPageRes.headers.get("x-robots-tag"), "noindex, nofollow");
+        const proHtml = await proPageRes.text();
+        assert.ok(proHtml.includes("Request Early Pro Workspace Access"), "Missing /pro-access heading");
+
+        const healthJson = (await healthRes.json()) as { version: string };
+        assert.equal(healthJson.version, "0.6.0");
+
+        return {
+          changesMs: changesCall.elapsedMs,
+          changesTotalMatching: chAccess["total_matching"],
+          portfolioMs: portfolioCall.elapsedMs,
+          portfolioTotalMatching: opAccess["total_matching"],
+          marketMs: marketCall.elapsedMs,
+          marketTotalMatching: mktAccess["total_matching"],
+        };
+      }),
+    );
+
     const passedCount = results.filter((r) => r.passed).length;
     console.log(
       JSON.stringify(

@@ -11,7 +11,7 @@ export function buildAgentCard(baseUrl: string): Record<string, unknown> {
     description:
       "Public, deterministic California senior care licensing and compliance service covering all 13,380+ Residential Care Facilities for the Elderly (RCFEs) synced daily from CDSS CCLD and DHCS Medi-Cal Assisted Living Waiver (ALW) rosters.",
     url: `${cleanBase}/mcp`,
-    version: "0.5.0",
+    version: "0.6.0",
     documentationUrl: `${cleanBase}/llms.txt`,
     provider: {
       organization: "California RCFE Catalog",
@@ -71,6 +71,36 @@ export function buildAgentCard(baseUrl: string): Record<string, unknown> {
           "Retrieve live statewide or county-level counts of licensed, pending, probation, and closed RCFEs, small-home vs. assisted-living shares, and Medi-Cal ALW coverage.",
         tags: ["statistics", "california-counties", "data-atlas"],
         examples: ["How many actively licensed RCFEs and Medi-Cal ALW homes are in Placer County?"],
+      },
+      {
+        id: "query_regulatory_changes",
+        name: "Query CDSS Regulatory & Enforcement Changes",
+        description:
+          "Track daily CDSS/DHCS diffs including newly licensed RCFEs (Pending -> Licensed), probation actions, closures, Type A citation increases, and administrator changes.",
+        tags: ["regulatory-changes", "enforcement", "newly-licensed", "probation", "cdss"],
+        examples: [
+          "Show newly licensed California RCFEs in Sacramento or Placer County over the last 14 days.",
+        ],
+      },
+      {
+        id: "analyze_operator_portfolio",
+        name: "Audit Multi-Home Operator & Licensee Portfolio",
+        description:
+          "Roll up all California senior care homes operated by a licensee entity or sister facilities of a specific CDSS license number with risk-prioritized probation and citation totals.",
+        tags: ["operator-audit", "licensee", "underwriting", "compliance"],
+        examples: [
+          "Audit all California senior care homes operated by Oakmont and summarize their Type A citations.",
+        ],
+      },
+      {
+        id: "analyze_county_market",
+        name: "Rank California County Senior Care Markets",
+        description:
+          "Compare and rank California counties on licensed beds per 1,000 seniors 75+, US Census 75+ population, median household income, Pending pipeline, and Medi-Cal ALW coverage.",
+        tags: ["market-analysis", "demographics", "census-75-plus", "county-ranking"],
+        examples: [
+          "Which 5 California counties with at least 10,000 seniors 75+ have the fewest assisted living beds per 1,000 seniors?",
+        ],
       },
     ],
     links: {

@@ -4,7 +4,7 @@ import { buildStatusWarning } from "@rcfe/db";
 import { serializeCanonicalFacility, type CanonicalFacility } from "@rcfe/shared";
 import { afterEach, describe, expect, it } from "vitest";
 import type { RcfeRepository } from "../repository.js";
-import { createRcfeMcpServer } from "../server.js";
+import { createRcfeMcpServer, type McpToolExecutionTelemetry } from "../server.js";
 
 function makeFixtureFacility(overrides: {
   id: string;
@@ -136,6 +136,120 @@ function createFakeRepo(): RcfeRepository {
         lastSuccessfulSyncAt: "2026-12-07T04:29:39.004Z",
       };
     },
+    async getRecentFacilityChanges(options = {}) {
+      const limit = options.limit ?? 60;
+      const days = options.days ?? 30;
+      const fullEvents = Array.from({ length: 12 }, (_, idx) => ({
+        id: 1000 + idx,
+        cdssFacilityNumber: `3127003${String(10 + idx)}`,
+        facilityName: `NEWLY LICENSED HOME ${idx + 1}`,
+        city: "ROCKLIN",
+        county: (options.county ?? "PLACER").toUpperCase(),
+        licenseStatus: "Licensed",
+        capacity: 6,
+        licensee: `OPERATOR ${idx + 1} LLC`,
+        administrator: `Admin ${idx + 1}`,
+        phone: "(916) 555-0199",
+        sourceUrl: `https://www.ccld.dss.ca.gov/carefacilitysearch/FacDetail/3127003${String(10 + idx)}`,
+        eventType: "status_changed",
+        fieldName: "license_status",
+        oldValue: "Pending",
+        newValue: "Licensed",
+        typeADelta: null,
+        typeBDelta: null,
+        detectedAt: "2026-12-30T13:00:00.000Z",
+      }));
+      return {
+        days,
+        county: options.county ? options.county.toUpperCase() : null,
+        eventFilter: options.eventFilter ?? "all",
+        transitionFocus: options.transitionFocus ?? "any",
+        totalMatchingFiltered: fullEvents.length,
+        totals: {
+          totalEvents: 25,
+          statusChanged: 12,
+          citationsChanged: 8,
+          typeAIncreases: 3,
+          administratorChanged: 2,
+          capacityChanged: 1,
+          alwChanged: 1,
+          facilityAdded: 1,
+          clinicalClearanceChanged: 0,
+        },
+        events: fullEvents.slice(0, limit),
+      };
+    },
+    async searchOperatorPortfolio(options) {
+      if (options.cdssFacilityNumber === "999999999") return null;
+      const limit = options.limit ?? 20;
+      const fullFacilities = Array.from({ length: 8 }, (_, idx) => ({
+        cdssFacilityNumber: `3470001${String(10 + idx)}`,
+        name: `OAKMONT SENIOR LIVING ${idx + 1}`,
+        licensee: "OAKMONT SENIOR LIVING LLC",
+        city: "ROSEVILLE",
+        county: idx < 4 ? "PLACER" : "SACRAMENTO",
+        licenseStatus: idx === 0 ? "Probation" : "Licensed",
+        capacity: 60,
+        acceptsAlwMediCal: false,
+        typeACitations: idx === 0 ? 4 : 0,
+        typeBCitations: 2,
+        substantiatedComplaints: idx === 0 ? 2 : 0,
+        lastVisitDate: "2026-11-15",
+        sourceUrl: `https://www.ccld.dss.ca.gov/carefacilitysearch/FacDetail/3470001${String(10 + idx)}`,
+      }));
+      return {
+        queryLabel: options.licenseeQuery ?? "OAKMONT SENIOR LIVING LLC",
+        resolvedFromFacilityNumber: options.cdssFacilityNumber ?? null,
+        matchedLicensees: ["OAKMONT SENIOR LIVING LLC"],
+        totalMatching: fullFacilities.length,
+        summary: {
+          totalFacilities: 8,
+          licensedFacilities: 7,
+          pendingFacilities: 0,
+          probationFacilities: 1,
+          closedFacilities: 0,
+          totalLicensedBeds: 420,
+          totalTypeACitations: 4,
+          totalTypeBCitations: 16,
+          alwFacilities: 0,
+          countiesCovered: ["PLACER", "SACRAMENTO"],
+        },
+        facilities: fullFacilities.slice(0, limit),
+      };
+    },
+    async rankCountyMarkets(options = {}) {
+      const limit = options.limit ?? 10;
+      const allCounties = Array.from({ length: 10 }, (_, idx) => ({
+        rank: idx + 1,
+        county: `COUNTY_${idx + 1}`,
+        slug: `county-${idx + 1}`,
+        licensedHomes: 50 + idx * 10,
+        licensedBeds: 1000 + idx * 200,
+        pendingHomes: 10 + idx,
+        probationHomes: 1,
+        alwLicensedHomes: 5 + idx,
+        zeroTypeARatePct: 72.5,
+        pop75Plus: 35000 + idx * 1000,
+        pop85Plus: 9000,
+        medianHouseholdIncome: 95000 + idx * 2000,
+        bedsPer1kSeniors75Plus: Number((28.5 + idx * 2.1).toFixed(1)),
+      }));
+      return {
+        rankBy: options.rankBy ?? "underserved_beds_per_1k_75_plus",
+        minSenior75PlusPop: options.minSenior75PlusPop ?? 5000,
+        statewideBenchmarks: {
+          licensedHomes: 8667,
+          licensedBeds: 212766,
+          pendingHomes: 934,
+          alwLicensedHomes: 1050,
+          zeroTypeARatePct: 68.4,
+          pop75Plus: 2800000,
+          bedsPer1kSeniors75Plus: 76.0,
+        },
+        totalMatching: allCounties.length,
+        counties: allCounties.slice(0, limit),
+      };
+    },
   };
 }
 
@@ -157,8 +271,11 @@ describe("@rcfe/mcp protocol integration", () => {
     }
   });
 
-  async function connectPair() {
-    const server = createRcfeMcpServer(createFakeRepo());
+  async function connectPair(options?: {
+    accessTier?: "free_preview" | "pro";
+    onToolCompleted?: (t: McpToolExecutionTelemetry) => void;
+  }) {
+    const server = createRcfeMcpServer(createFakeRepo(), options);
     const client = new Client({ name: "test-client", version: "0.1.0" });
     const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
     await Promise.all([server.connect(serverTransport), client.connect(clientTransport)]);
@@ -169,14 +286,17 @@ describe("@rcfe/mcp protocol integration", () => {
     return { client, server };
   }
 
-  it("advertises all 4 read-only tools and handles search_rcfes queries and validation", async () => {
+  it("advertises all 7 read-only tools and handles search_rcfes queries and validation", async () => {
     const { client } = await connectPair();
     const tools = await client.listTools();
     const names = tools.tools.map((t) => t.name).sort();
     expect(names).toEqual([
+      "analyze_county_market",
+      "analyze_operator_portfolio",
       "compare_rcfes",
       "get_california_rcfe_stats",
       "get_facility_profile",
+      "query_regulatory_changes",
       "search_rcfes",
     ]);
     for (const tool of tools.tools) {
@@ -289,6 +409,7 @@ describe("@rcfe/mcp protocol integration", () => {
     expect(prompts.prompts.map((p) => p.name).sort()).toEqual([
       "check_facility_safety_record",
       "find_medi_cal_alw_homes",
+      "find_newly_licensed_rcfes_by_county",
       "find_safe_board_and_care",
     ]);
     const promptMsg = await client.getPrompt({
@@ -296,5 +417,99 @@ describe("@rcfe/mcp protocol integration", () => {
       arguments: { city: "Rocklin" },
     });
     expect(promptMsg.messages[0]?.content.type).toBe("text");
+  });
+
+  it("enforces Stage 1 preview caps on B2B intelligence tools, emits telemetry, and unlocks Pro tier", async () => {
+    const telemetryEvents: McpToolExecutionTelemetry[] = [];
+    const { client } = await connectPair({
+      accessTier: "free_preview",
+      onToolCompleted: (t) => telemetryEvents.push(t),
+    });
+
+    // 1. query_regulatory_changes caps limit=50 -> 5 and days=90 -> 14 in free_preview
+    const chRes = await client.callTool({
+      name: "query_regulatory_changes",
+      arguments: {
+        county: "Placer",
+        transition_focus: "newly_licensed",
+        days: 90,
+        limit: 50,
+      },
+    });
+    expect(chRes.isError).toBeFalsy();
+    const chData = JSON.parse(getFirstTextContent(chRes));
+    expect(chData.window_days).toBe(14);
+    expect(chData.requested_days).toBe(90);
+    expect(chData.events).toHaveLength(5);
+    expect(chData.events[0].administrator).toBeUndefined();
+    expect(chData.access.tier).toBe("free_preview");
+    expect(chData.access.total_matching).toBe(12);
+    expect(chData.access.returned).toBe(5);
+    expect(chData.access.truncated_by_preview).toBe(true);
+    expect(chData.access.unreturned_rows_count).toBe(7);
+    expect(chData.access.unlock_url).toBe(
+      "https://californiaresidentialcarefacility.com/pro-access?source=mcp&tool=query_regulatory_changes",
+    );
+
+    // 2. analyze_operator_portfolio validates required input & enforces 5-facility cap
+    const badOp = await client.callTool({
+      name: "analyze_operator_portfolio",
+      arguments: {},
+    });
+    expect(badOp.isError).toBe(true);
+
+    const opRes = await client.callTool({
+      name: "analyze_operator_portfolio",
+      arguments: { licensee_query: "Oakmont", limit: 50 },
+    });
+    expect(opRes.isError).toBeFalsy();
+    const opData = JSON.parse(getFirstTextContent(opRes));
+    expect(opData.portfolio_summary.total_facilities).toBe(8);
+    expect(opData.portfolio_summary.probation_facilities).toBe(1);
+    expect(opData.facilities).toHaveLength(5);
+    expect(opData.facilities[0].license_status).toBe("Probation");
+    expect(opData.access.truncated_by_preview).toBe(true);
+    expect(opData.access.unreturned_rows_count).toBe(3);
+
+    // 3. analyze_county_market caps to 5 counties in free_preview
+    const mktRes = await client.callTool({
+      name: "analyze_county_market",
+      arguments: { rank_by: "underserved_beds_per_1k_75_plus", limit: 25 },
+    });
+    expect(mktRes.isError).toBeFalsy();
+    const mktData = JSON.parse(getFirstTextContent(mktRes));
+    expect(mktData.counties).toHaveLength(5);
+    expect(mktData.access.total_matching).toBe(10);
+    expect(mktData.access.truncated_by_preview).toBe(true);
+    expect(mktData.access.unreturned_rows_count).toBe(5);
+    expect(mktData.statewide_benchmarks.beds_per_1k_seniors_75_plus).toBe(76);
+
+    // Verify telemetry hook received accurate structured metrics
+    expect(telemetryEvents.filter((e) => e.toolCategory === "b2b_intelligence")).toHaveLength(4);
+    expect(telemetryEvents[0]).toMatchObject({
+      toolName: "query_regulatory_changes",
+      toolCategory: "b2b_intelligence",
+      accessTier: "free_preview",
+      totalMatching: 12,
+      returnedCount: 5,
+      truncatedByPreview: true,
+      unreturnedRowsCount: 7,
+      b2bIntentFilter: "newly_licensed",
+      isError: false,
+    });
+
+    // 4. Pro tier unlocks full rows, full 90-day lookback, and operator contact fields
+    const { client: proClient } = await connectPair({ accessTier: "pro" });
+    const proChRes = await proClient.callTool({
+      name: "query_regulatory_changes",
+      arguments: { county: "Placer", days: 90, limit: 50 },
+    });
+    const proChData = JSON.parse(getFirstTextContent(proChRes));
+    expect(proChData.window_days).toBe(90);
+    expect(proChData.events).toHaveLength(12);
+    expect(proChData.events[0].administrator).toBe("Admin 1");
+    expect(proChData.access.tier).toBe("pro");
+    expect(proChData.access.truncated_by_preview).toBe(false);
+    expect(proChData.access.unlock_url).toBeNull();
   });
 });

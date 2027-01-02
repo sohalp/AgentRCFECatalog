@@ -21,6 +21,7 @@ import {
   facilityClaimRequests,
   healthcareFacilities,
   inspections,
+  proAccessRequests,
   syncRuns,
 } from "./schema.js";
 
@@ -2152,6 +2153,12 @@ export type ChangeFeedEventFilter =
   | "facility_added"
   | "clinical_clearance_changed";
 
+export type ChangeTransitionFocus =
+  | "any"
+  | "newly_licensed"
+  | "entered_probation"
+  | "closed";
+
 export interface FacilityChangeFeedItem {
   id: number;
   cdssFacilityNumber: string;
@@ -2160,6 +2167,10 @@ export interface FacilityChangeFeedItem {
   county: string | null;
   licenseStatus: string;
   capacity: number | null;
+  licensee?: string | null;
+  administrator?: string | null;
+  phone?: string | null;
+  sourceUrl?: string;
   eventType: string;
   fieldName: string;
   oldValue: string | null;
@@ -2173,6 +2184,8 @@ export interface FacilityChangeFeedResult {
   days: number;
   county: string | null;
   eventFilter: ChangeFeedEventFilter;
+  transitionFocus?: ChangeTransitionFocus;
+  totalMatchingFiltered?: number;
   totals: {
     totalEvents: number;
     statusChanged: number;
@@ -2194,6 +2207,24 @@ function parseCitationCounterPair(val: string | null): { typeA: number; typeB: n
   return { typeA: Number(m[1]), typeB: Number(m[2]) };
 }
 
+function matchesTransitionFocus(
+  eventType: string,
+  newValue: string | null,
+  focus: ChangeTransitionFocus,
+): boolean {
+  if (focus === "any") return true;
+  if (focus === "newly_licensed") {
+    return (eventType === "status_changed" || eventType === "facility_added") && newValue === "Licensed";
+  }
+  if (focus === "entered_probation") {
+    return eventType === "status_changed" && newValue === "Probation";
+  }
+  if (focus === "closed") {
+    return eventType === "status_changed" && newValue === "Closed";
+  }
+  return true;
+}
+
 const FEED_EVENT_TYPES = [
   "status_changed",
   "citations_changed",
@@ -2209,6 +2240,7 @@ export async function getRecentFacilityChanges(
   options: {
     county?: string;
     eventFilter?: ChangeFeedEventFilter;
+    transitionFocus?: ChangeTransitionFocus;
     days?: number;
     limit?: number;
   } = {},
@@ -2217,6 +2249,7 @@ export async function getRecentFacilityChanges(
   const limit = Math.min(Math.max(Math.trunc(options.limit ?? 60), 1), 200);
   const normCounty = normalizeCounty(options.county) ?? null;
   const eventFilter: ChangeFeedEventFilter = options.eventFilter ?? "all";
+  const transitionFocus: ChangeTransitionFocus = options.transitionFocus ?? "any";
 
   // Ignore the initial Dec 9 ALW bulk-seed noise when querying general feed by looking at rolling days window
   const cutoffDate = new Date(Date.now() - days * 86_400_000);
@@ -2233,6 +2266,29 @@ export async function getRecentFacilityChanges(
     listConds.push(eq(facilityChangeEvents.eventType, "citations_changed"));
   } else if (eventFilter !== "all") {
     listConds.push(eq(facilityChangeEvents.eventType, eventFilter));
+  }
+
+  if (transitionFocus === "newly_licensed") {
+    listConds.push(
+      and(
+        inArray(facilityChangeEvents.eventType, ["status_changed", "facility_added"]),
+        eq(facilityChangeEvents.newValue, "Licensed"),
+      )!,
+    );
+  } else if (transitionFocus === "entered_probation") {
+    listConds.push(
+      and(
+        eq(facilityChangeEvents.eventType, "status_changed"),
+        eq(facilityChangeEvents.newValue, "Probation"),
+      )!,
+    );
+  } else if (transitionFocus === "closed") {
+    listConds.push(
+      and(
+        eq(facilityChangeEvents.eventType, "status_changed"),
+        eq(facilityChangeEvents.newValue, "Closed"),
+      )!,
+    );
   }
 
   // Fetch both summary rows (capped at last 2,500 events in window for fast aggregation) and filtered page
@@ -2257,6 +2313,10 @@ export async function getRecentFacilityChanges(
         county: facilities.county,
         licenseStatus: facilities.licenseStatus,
         capacity: facilities.capacity,
+        licensee: facilities.licensee,
+        administrator: facilities.administrator,
+        phone: facilities.phone,
+        sourceUrl: facilities.sourceUrl,
         eventType: facilityChangeEvents.eventType,
         fieldName: facilityChangeEvents.fieldName,
         oldValue: facilityChangeEvents.oldValue,
@@ -2282,18 +2342,31 @@ export async function getRecentFacilityChanges(
     clinicalClearanceChanged: 0,
   };
 
+  let totalMatchingFiltered = 0;
+
   for (const r of summaryRows) {
+    let isTypeAIncrease = false;
     if (r.eventType === "status_changed") totals.statusChanged++;
     else if (r.eventType === "citations_changed") {
       totals.citationsChanged++;
       const prev = parseCitationCounterPair(r.oldValue);
       const next = parseCitationCounterPair(r.newValue);
-      if (prev && next && next.typeA > prev.typeA) totals.typeAIncreases++;
+      if (prev && next && next.typeA > prev.typeA) {
+        totals.typeAIncreases++;
+        isTypeAIncrease = true;
+      }
     } else if (r.eventType === "administrator_changed") totals.administratorChanged++;
     else if (r.eventType === "capacity_changed") totals.capacityChanged++;
     else if (r.eventType === "alw_changed") totals.alwChanged++;
     else if (r.eventType === "facility_added") totals.facilityAdded++;
     else if (r.eventType === "clinical_clearance_changed") totals.clinicalClearanceChanged++;
+
+    const matchesEventFilter =
+      eventFilter === "all" ||
+      (eventFilter === "type_a_increase" ? isTypeAIncrease : r.eventType === eventFilter);
+    if (matchesEventFilter && matchesTransitionFocus(r.eventType, r.newValue, transitionFocus)) {
+      totalMatchingFiltered++;
+    }
   }
 
   let events: FacilityChangeFeedItem[] = rawRows.map((r) => {
@@ -2315,6 +2388,10 @@ export async function getRecentFacilityChanges(
       county: r.county,
       licenseStatus: r.licenseStatus,
       capacity: r.capacity,
+      licensee: r.licensee,
+      administrator: r.administrator,
+      phone: r.phone,
+      sourceUrl: r.sourceUrl,
       eventType: r.eventType,
       fieldName: r.fieldName,
       oldValue: r.oldValue,
@@ -2333,7 +2410,491 @@ export async function getRecentFacilityChanges(
     days,
     county: normCounty,
     eventFilter,
+    transitionFocus,
+    totalMatchingFiltered,
     totals,
     events,
+  };
+}
+
+export interface OperatorPortfolioFacilityItem {
+  cdssFacilityNumber: string;
+  name: string;
+  licensee: string | null;
+  city: string | null;
+  county: string | null;
+  licenseStatus: string;
+  capacity: number | null;
+  acceptsAlwMediCal: boolean;
+  typeACitations: number;
+  typeBCitations: number;
+  substantiatedComplaints: number;
+  lastVisitDate: string | null;
+  sourceUrl: string;
+}
+
+export interface OperatorPortfolioSearchResult {
+  queryLabel: string;
+  resolvedFromFacilityNumber: string | null;
+  matchedLicensees: string[];
+  totalMatching: number;
+  summary: {
+    totalFacilities: number;
+    licensedFacilities: number;
+    pendingFacilities: number;
+    probationFacilities: number;
+    closedFacilities: number;
+    totalLicensedBeds: number;
+    totalTypeACitations: number;
+    totalTypeBCitations: number;
+    alwFacilities: number;
+    countiesCovered: string[];
+  };
+  facilities: OperatorPortfolioFacilityItem[];
+}
+
+export async function searchOperatorPortfolio(
+  db: QueryDbClient,
+  options: {
+    licenseeQuery?: string;
+    cdssFacilityNumber?: string;
+    includeClosed?: boolean;
+    limit?: number;
+  },
+): Promise<OperatorPortfolioSearchResult | null> {
+  const includeClosed = options.includeClosed ?? true;
+  const limit = Math.min(Math.max(Math.trunc(options.limit ?? 20), 1), 100);
+
+  let exactLicensee: string | null = null;
+  let resolvedFromFacilityNumber: string | null = null;
+  let queryLabel = options.licenseeQuery?.trim() ?? "";
+
+  if (options.cdssFacilityNumber) {
+    const normalizedId = normalizeFacilityNumber(options.cdssFacilityNumber);
+    const [fac] = await db
+      .select({
+        cdssFacilityNumber: facilities.cdssFacilityNumber,
+        licensee: facilities.licensee,
+      })
+      .from(facilities)
+      .where(eq(facilities.cdssFacilityNumber, normalizedId))
+      .limit(1);
+
+    if (!fac) {
+      return null;
+    }
+    resolvedFromFacilityNumber = fac.cdssFacilityNumber;
+    const trimmed = fac.licensee?.trim() ?? "";
+    if (!trimmed || IGNORED_LICENSEES.has(trimmed.toUpperCase())) {
+      return null;
+    }
+    exactLicensee = trimmed.toUpperCase();
+    queryLabel = trimmed;
+  }
+
+  if (!exactLicensee && !queryLabel) {
+    return null;
+  }
+
+  const conds: SQL[] = [
+    sql`${facilities.licensee} IS NOT NULL`,
+    sql`TRIM(${facilities.licensee}) <> ''`,
+  ];
+
+  if (exactLicensee) {
+    conds.push(sql`UPPER(TRIM(${facilities.licensee})) = ${exactLicensee}`);
+  } else {
+    const escaped = queryLabel.slice(0, 120).replace(/[\\%_]/g, "\\$&");
+    const pattern = `%${escaped}%`;
+    conds.push(sql`${facilities.licensee} ILIKE ${pattern} ESCAPE '\\'`);
+  }
+
+  if (!includeClosed) {
+    conds.push(sql`${facilities.licenseStatus} <> 'Closed'`);
+  }
+
+  const rows = await db
+    .select({
+      cdssFacilityNumber: facilities.cdssFacilityNumber,
+      name: facilities.name,
+      licensee: facilities.licensee,
+      city: facilities.city,
+      county: facilities.county,
+      licenseStatus: facilities.licenseStatus,
+      capacity: facilities.capacity,
+      acceptsAlwMediCal: facilities.acceptsAlwMediCal,
+      typeACitations: sql<number>`(${facilities.inspectTypeA} + ${facilities.otherTypeA} + ${facilities.complaintTypeA})::int`,
+      typeBCitations: sql<number>`(${facilities.inspectTypeB} + ${facilities.otherTypeB} + ${facilities.complaintTypeB})::int`,
+      substantiatedComplaints: facilities.substantiatedAllegations,
+      lastVisitDate: facilities.lastVisitDate,
+      sourceUrl: facilities.sourceUrl,
+    })
+    .from(facilities)
+    .where(and(...conds))
+    .limit(500);
+
+  if (rows.length === 0) {
+    return {
+      queryLabel,
+      resolvedFromFacilityNumber,
+      matchedLicensees: [],
+      totalMatching: 0,
+      summary: {
+        totalFacilities: 0,
+        licensedFacilities: 0,
+        pendingFacilities: 0,
+        probationFacilities: 0,
+        closedFacilities: 0,
+        totalLicensedBeds: 0,
+        totalTypeACitations: 0,
+        totalTypeBCitations: 0,
+        alwFacilities: 0,
+        countiesCovered: [],
+      },
+      facilities: [],
+    };
+  }
+
+  const licenseeSet = new Set<string>();
+  const countySet = new Set<string>();
+  let licensedFacilities = 0;
+  let pendingFacilities = 0;
+  let probationFacilities = 0;
+  let closedFacilities = 0;
+  let totalLicensedBeds = 0;
+  let totalTypeACitations = 0;
+  let totalTypeBCitations = 0;
+  let alwFacilities = 0;
+
+  for (const r of rows) {
+    if (r.licensee?.trim()) licenseeSet.add(r.licensee.trim());
+    if (r.county?.trim() && r.county.trim().toUpperCase() !== "OUT-OF-STATE") {
+      countySet.add(r.county.trim().toUpperCase());
+    }
+    if (r.licenseStatus === "Licensed") {
+      licensedFacilities++;
+      if (r.capacity && r.capacity > 0) totalLicensedBeds += r.capacity;
+    } else if (r.licenseStatus === "Pending") {
+      pendingFacilities++;
+    } else if (r.licenseStatus === "Probation") {
+      probationFacilities++;
+    } else if (r.licenseStatus === "Closed") {
+      closedFacilities++;
+    }
+    if (r.acceptsAlwMediCal) alwFacilities++;
+    totalTypeACitations += r.typeACitations;
+    totalTypeBCitations += r.typeBCitations;
+  }
+
+  // Prioritize Probation first, then highest Type A citations, then Licensed, then name
+  const sorted = [...rows].sort((a, b) => {
+    const aProb = a.licenseStatus === "Probation" ? 1 : 0;
+    const bProb = b.licenseStatus === "Probation" ? 1 : 0;
+    if (bProb !== aProb) return bProb - aProb;
+
+    if (b.typeACitations !== a.typeACitations) return b.typeACitations - a.typeACitations;
+
+    const aActive = a.licenseStatus === "Licensed" ? 1 : 0;
+    const bActive = b.licenseStatus === "Licensed" ? 1 : 0;
+    if (bActive !== aActive) return bActive - aActive;
+
+    return a.name.localeCompare(b.name);
+  });
+
+  return {
+    queryLabel,
+    resolvedFromFacilityNumber,
+    matchedLicensees: [...licenseeSet].sort().slice(0, 10),
+    totalMatching: rows.length,
+    summary: {
+      totalFacilities: rows.length,
+      licensedFacilities,
+      pendingFacilities,
+      probationFacilities,
+      closedFacilities,
+      totalLicensedBeds,
+      totalTypeACitations,
+      totalTypeBCitations,
+      alwFacilities,
+      countiesCovered: [...countySet].sort(),
+    },
+    facilities: sorted.slice(0, limit),
+  };
+}
+
+export type CountyMarketRankBy =
+  | "underserved_beds_per_1k_75_plus"
+  | "highest_senior_75_plus_pop"
+  | "highest_median_income"
+  | "most_pending_openings"
+  | "highest_alw_coverage"
+  | "highest_zero_type_a_rate";
+
+export interface CountyMarketRow {
+  rank: number;
+  county: string;
+  slug: string;
+  licensedHomes: number;
+  licensedBeds: number;
+  pendingHomes: number;
+  probationHomes: number;
+  alwLicensedHomes: number;
+  zeroTypeARatePct: number;
+  pop75Plus: number | null;
+  pop85Plus: number | null;
+  medianHouseholdIncome: number | null;
+  bedsPer1kSeniors75Plus: number | null;
+}
+
+export interface CountyMarketAnalysisResult {
+  rankBy: CountyMarketRankBy;
+  minSenior75PlusPop: number;
+  statewideBenchmarks: {
+    licensedHomes: number;
+    licensedBeds: number;
+    pendingHomes: number;
+    alwLicensedHomes: number;
+    zeroTypeARatePct: number;
+    pop75Plus: number | null;
+    bedsPer1kSeniors75Plus: number | null;
+  };
+  totalMatching: number;
+  counties: CountyMarketRow[];
+}
+
+export async function rankCountyMarkets(
+  db: QueryDbClient,
+  options: {
+    counties?: string[];
+    rankBy?: CountyMarketRankBy;
+    minSenior75PlusPop?: number;
+    limit?: number;
+  } = {},
+): Promise<CountyMarketAnalysisResult> {
+  const rankBy: CountyMarketRankBy = options.rankBy ?? "underserved_beds_per_1k_75_plus";
+  const minSenior75PlusPop = Math.max(Math.trunc(options.minSenior75PlusPop ?? 5000), 0);
+  const limit = Math.min(Math.max(Math.trunc(options.limit ?? 10), 1), 58);
+
+  const [countyAggRows, demoRows] = await Promise.all([
+    db
+      .select({
+        county: sql<string>`UPPER(TRIM(${facilities.county}))`,
+        licensedHomes: sql<number>`COUNT(*) FILTER (WHERE ${facilities.licenseStatus} = 'Licensed')::int`,
+        licensedBeds: sql<number>`COALESCE(SUM(${facilities.capacity}) FILTER (WHERE ${facilities.licenseStatus} = 'Licensed' AND ${facilities.capacity} > 0), 0)::int`,
+        pendingHomes: sql<number>`COUNT(*) FILTER (WHERE ${facilities.licenseStatus} = 'Pending')::int`,
+        probationHomes: sql<number>`COUNT(*) FILTER (WHERE ${facilities.licenseStatus} = 'Probation')::int`,
+        alwLicensedHomes: sql<number>`COUNT(*) FILTER (WHERE ${facilities.licenseStatus} = 'Licensed' AND ${facilities.acceptsAlwMediCal} = true)::int`,
+        zeroTypeALicensed: sql<number>`COUNT(*) FILTER (WHERE ${facilities.licenseStatus} = 'Licensed' AND (${facilities.inspectTypeA} + ${facilities.otherTypeA} + ${facilities.complaintTypeA}) = 0)::int`,
+      })
+      .from(facilities)
+      .where(sql`${facilities.county} IS NOT NULL AND UPPER(TRIM(${facilities.county})) <> 'OUT-OF-STATE'`)
+      .groupBy(sql`UPPER(TRIM(${facilities.county}))`),
+    db.select().from(countyDemographics),
+  ]);
+
+  const demoByCounty = new Map(demoRows.map((d) => [d.county.trim().toUpperCase(), d]));
+
+  let stateLicensedHomes = 0;
+  let stateLicensedBeds = 0;
+  let statePendingHomes = 0;
+  let stateAlwLicensed = 0;
+  let stateZeroTypeA = 0;
+  let statePop75Plus = 0;
+
+  const allCounties: Omit<CountyMarketRow, "rank">[] = countyAggRows.map((row) => {
+    const key = row.county.trim().toUpperCase();
+    const demo = demoByCounty.get(key);
+    const pop75Plus = demo?.pop75Plus ?? null;
+    const bedsPer1k =
+      pop75Plus && pop75Plus > 0
+        ? Number(((row.licensedBeds / pop75Plus) * 1000).toFixed(1))
+        : null;
+
+    stateLicensedHomes += row.licensedHomes;
+    stateLicensedBeds += row.licensedBeds;
+    statePendingHomes += row.pendingHomes;
+    stateAlwLicensed += row.alwLicensedHomes;
+    stateZeroTypeA += row.zeroTypeALicensed;
+    if (pop75Plus && pop75Plus > 0) statePop75Plus += pop75Plus;
+
+    return {
+      county: key,
+      slug: key.toLowerCase().replace(/\s+/g, "-"),
+      licensedHomes: row.licensedHomes,
+      licensedBeds: row.licensedBeds,
+      pendingHomes: row.pendingHomes,
+      probationHomes: row.probationHomes,
+      alwLicensedHomes: row.alwLicensedHomes,
+      zeroTypeARatePct: roundPct(row.zeroTypeALicensed, row.licensedHomes),
+      pop75Plus,
+      pop85Plus: demo?.pop85Plus ?? null,
+      medianHouseholdIncome: demo?.medianHouseholdIncome ?? null,
+      bedsPer1kSeniors75Plus: bedsPer1k,
+    };
+  });
+
+  const requestedCounties =
+    options.counties && options.counties.length > 0
+      ? new Set(
+          options.counties
+            .map((c) => normalizeCounty(c))
+            .filter((c): c is string => Boolean(c)),
+        )
+      : null;
+
+  const filtered = allCounties.filter((c) => {
+    if (requestedCounties && !requestedCounties.has(c.county)) {
+      return false;
+    }
+    if (!requestedCounties && minSenior75PlusPop > 0) {
+      if (c.pop75Plus === null || c.pop75Plus < minSenior75PlusPop) {
+        return false;
+      }
+    }
+    return true;
+  });
+
+  filtered.sort((a, b) => {
+    if (rankBy === "underserved_beds_per_1k_75_plus") {
+      const av = a.bedsPer1kSeniors75Plus ?? Number.POSITIVE_INFINITY;
+      const bv = b.bedsPer1kSeniors75Plus ?? Number.POSITIVE_INFINITY;
+      if (av !== bv) return av - bv;
+      return (b.pop75Plus ?? 0) - (a.pop75Plus ?? 0);
+    }
+    if (rankBy === "highest_senior_75_plus_pop") {
+      return (b.pop75Plus ?? -1) - (a.pop75Plus ?? -1);
+    }
+    if (rankBy === "highest_median_income") {
+      return (b.medianHouseholdIncome ?? -1) - (a.medianHouseholdIncome ?? -1);
+    }
+    if (rankBy === "most_pending_openings") {
+      if (b.pendingHomes !== a.pendingHomes) return b.pendingHomes - a.pendingHomes;
+      return b.licensedHomes - a.licensedHomes;
+    }
+    if (rankBy === "highest_alw_coverage") {
+      if (b.alwLicensedHomes !== a.alwLicensedHomes) return b.alwLicensedHomes - a.alwLicensedHomes;
+      return b.licensedHomes - a.licensedHomes;
+    }
+    // highest_zero_type_a_rate
+    if (b.zeroTypeARatePct !== a.zeroTypeARatePct) return b.zeroTypeARatePct - a.zeroTypeARatePct;
+    return b.licensedHomes - a.licensedHomes;
+  });
+
+  const ranked: CountyMarketRow[] = filtered.slice(0, limit).map((row, idx) => ({
+    rank: idx + 1,
+    ...row,
+  }));
+
+  return {
+    rankBy,
+    minSenior75PlusPop: requestedCounties ? 0 : minSenior75PlusPop,
+    statewideBenchmarks: {
+      licensedHomes: stateLicensedHomes,
+      licensedBeds: stateLicensedBeds,
+      pendingHomes: statePendingHomes,
+      alwLicensedHomes: stateAlwLicensed,
+      zeroTypeARatePct: roundPct(stateZeroTypeA, stateLicensedHomes),
+      pop75Plus: statePop75Plus > 0 ? statePop75Plus : null,
+      bedsPer1kSeniors75Plus:
+        statePop75Plus > 0
+          ? Number(((stateLicensedBeds / statePop75Plus) * 1000).toFixed(1))
+          : null,
+    },
+    totalMatching: filtered.length,
+    counties: ranked,
+  };
+}
+
+export type ProAccessRole =
+  | "vendor"
+  | "elder_law"
+  | "investor"
+  | "discharge_planner"
+  | "placement_agency"
+  | "operator"
+  | "other";
+
+export type ProAccessChannel = "mcp" | "rest_api" | "csv_email_digest";
+
+export type ProAccessWtpBand = "under_49" | "49_149" | "150_plus" | "pay_per_export";
+
+export interface CreateProAccessRequestInput {
+  contactName: string;
+  email: string;
+  organization: string | null;
+  role: ProAccessRole;
+  preferredChannel: ProAccessChannel;
+  wtpBand: ProAccessWtpBand;
+  source: string;
+  sourceTool: string | null;
+  useCaseNotes: string | null;
+  submitterIpHash: string | null;
+  userAgent: string | null;
+}
+
+export type CreateProAccessRequestResult =
+  | { status: "created"; id: number }
+  | { status: "duplicate"; id: number }
+  | { status: "rate_limited" };
+
+export async function createProAccessRequest(
+  db: QueryDbClient,
+  input: CreateProAccessRequestInput,
+): Promise<CreateProAccessRequestResult> {
+  const since = new Date(Date.now() - 24 * 60 * 60 * 1000);
+
+  if (input.submitterIpHash) {
+    const [ipCountRow] = await db
+      .select({ total: sql<number>`COUNT(*)::int` })
+      .from(proAccessRequests)
+      .where(
+        and(
+          eq(proAccessRequests.submitterIpHash, input.submitterIpHash),
+          gte(proAccessRequests.createdAt, since),
+        ),
+      );
+    if ((ipCountRow?.total ?? 0) >= 5) {
+      return { status: "rate_limited" };
+    }
+  }
+
+  const normalizedEmail = input.email.trim().toLowerCase();
+  const [existing] = await db
+    .select({ id: proAccessRequests.id })
+    .from(proAccessRequests)
+    .where(
+      and(
+        sql`LOWER(${proAccessRequests.email}) = ${normalizedEmail}`,
+        gte(proAccessRequests.createdAt, since),
+      ),
+    )
+    .orderBy(desc(proAccessRequests.createdAt))
+    .limit(1);
+
+  if (existing) {
+    return { status: "duplicate", id: existing.id };
+  }
+
+  const [inserted] = await db
+    .insert(proAccessRequests)
+    .values({
+      contactName: input.contactName.trim().slice(0, 120),
+      email: normalizedEmail.slice(0, 160),
+      organization: input.organization ? input.organization.trim().slice(0, 160) : null,
+      role: input.role,
+      preferredChannel: input.preferredChannel,
+      wtpBand: input.wtpBand,
+      source: input.source.trim().slice(0, 32) || "direct",
+      sourceTool: input.sourceTool ? input.sourceTool.trim().slice(0, 64) : null,
+      useCaseNotes: input.useCaseNotes ? input.useCaseNotes.trim().slice(0, 1000) : null,
+      status: "new",
+      submitterIpHash: input.submitterIpHash,
+      userAgent: input.userAgent ? input.userAgent.trim().slice(0, 256) : null,
+    })
+    .returning({ id: proAccessRequests.id });
+
+  return {
+    status: "created",
+    id: inserted!.id,
   };
 }
